@@ -76,6 +76,9 @@
 		</a>
 
 		<nav class="topbar__nav">
+			{#if data.user}
+				<a class="topbar__chats" href="/chats" title={$t('Chats')} aria-label={$t('Chats')}>💬</a>
+			{/if}
 			<a class="topbar__link" href="/new">{$t('Start a question')}</a>
 			<LanguageMenu current={$lang} onChange={onLanguageChange} />
 			<button
@@ -217,7 +220,14 @@
 			white-space: nowrap;
 		}
 
-		&__theme {
+		&__chats {
+			display: inline-grid;
+			place-items: center;
+			text-decoration: none;
+		}
+
+		&__theme,
+		&__chats {
 			width: 34px;
 			height: 34px;
 			border-radius: var(--radius-pill);

@@ -17,7 +17,7 @@ const STATEMENTS = Collections.statements;
 /** Don't let an unreachable/hung Firestore hang SSR — bound every admin read. */
 const READ_TIMEOUT_MS = 8000;
 
-function withTimeout<T>(promise: Promise<T>, label: string): Promise<T> {
+export function withTimeout<T>(promise: Promise<T>, label: string): Promise<T> {
 	return Promise.race([
 		promise,
 		new Promise<T>((_, reject) =>
@@ -59,7 +59,7 @@ function serialize<T>(value: T): T {
 	return out as T;
 }
 
-function toStatement(data: unknown): Statement {
+export function toStatement(data: unknown): Statement {
 	return serialize(data) as Statement;
 }
 

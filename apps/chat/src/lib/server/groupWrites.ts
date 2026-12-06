@@ -1,0 +1,346 @@
+/**
+ * Server-only writes for Communities & Groups (admin SDK).
+ * Statements are built with `createStatementObject()` and stamped with
+ * `stampAccessScope()` so Freedi's rules and triggers treat them like any
+ * other statement. Memberships are ordinary `statementsSubscribe` docs.
+ */
+import { error } from '@sveltejs/kit';
+import {
+	Collections,
+	Role,
+	SourceApp,
+	StatementType,
+	createStatementObject,
+	getRandomUID,
+	stampAccessScope,
+	statementToSimpleStatement,
+} from '@freedi/shared-types';
+import type { Statement, StatementSubscription, User } from '@freedi/shared-types';
+import { adminDb } from './firebaseAdmin';
+import { getStatement } from './conversation';
+import { rolesOf } from './groups';
+import {
+	JoinPolicy,
+	TOP_PARENT,
+	accessFor,
+	announcementsIdOf,
+	canCreateGroup,
+	canPost,
+	canRead,
+	isActiveRole,
+	isAdminRole,
+	isCommunity,
+	isGroup,
+	policyOf,
+	roleOnJoin,
+	subscriptionIdOf,
+} from '$lib/groups/model';
+import type { SessionUser } from './writeActions';
+
+const STATEMENTS = Collections.statements;
+const SUBSCRIPTIONS = Collections.statementsSubscribe;
+export const MAX_NAME_LENGTH = 80;
+export const MAX_DESCRIPTION_LENGTH = 500;
+export const MAX_MESSAGE_LENGTH = 4000;
+
+function toUser(user: SessionUser): User {
+	return {
+		uid: user.uid,
+		displayName: user.displayName ?? 'Anonymous',
+		email: user.email,
+		photoURL: user.photoURL,
+		isAnonymous: false,
+	};
+}
+
+function cleanName(name: string): string {
+	const trimmed = name.trim();
+	if (!trimmed) throw error(400, 'Name cannot be empty');
+	if (trimmed.length > MAX_NAME_LENGTH) throw error(400, 'Name is too long');
+
+	return trimmed;
+}
+
+function cleanDescription(text: string | undefined): string | undefined {
+	const trimmed = text?.trim();
+	if (!trimmed) return undefined;
+	if (trimmed.length > MAX_DESCRIPTION_LENGTH) throw error(400, 'Description is too long');
+
+	return trimmed;
+}
+
+export function buildSubscription(statement: Statement, user: SessionUser, role: Role): StatementSubscription {
+	const now = Date.now();
+
+	return {
+		statementsSubscribeId: subscriptionIdOf(user.uid, statement.statementId),
+		statementId: statement.statementId,
+		userId: user.uid,
+		role,
+		user: toUser(user),
+		statement: statementToSimpleStatement(statement),
+		parentId: statement.parentId,
+		statementType: statement.statementType,
+		topParentId: statement.topParentId || statement.statementId,
+		createdAt: now,
+		lastUpdate: now,
+		// Joining marks everything already there as read.
+		seenMessageCount: statement.descendantMessageCount ?? 0,
+		getInAppNotification: true,
+		getPushNotification: true,
+		getEmailNotification: false,
+	};
+}
+
+interface ContainerInput {
+	name: string;
+	description?: string;
+	policy: JoinPolicy;
+}
+
+function buildContainer(
+	user: SessionUser,
+	input: ContainerInput & { id: string; parent: Statement | null },
+): Statement {
+	const { id, parent } = input;
+	const kind = parent ? 'group' : 'community';
+	const base = createStatementObject({
+		statement: cleanName(input.name),
+		statementType: StatementType.group,
+		statementId: id,
+		parentId: parent ? parent.statementId : TOP_PARENT,
+		topParentId: parent ? parent.topParentId || parent.statementId : id,
+		creatorId: user.uid,
+		creator: toUser(user),
+		sourceApp: SourceApp.CHAT,
+	});
+	if (!base) throw error(500, 'Failed to build group');
+
+	const description = cleanDescription(input.description);
+	const access = accessFor(input.policy, kind);
+	const withMembership: Statement = {
+		...base,
+		...(description ? { description } : {}),
+		...(access ? { membership: { access } } : {}),
+	};
+
+	return stampAccessScope(withMembership, parent);
+}
+
+/** Create a community, its Announcements group, and make the creator admin of both. */
+export async function createCommunity(user: SessionUser, input: ContainerInput): Promise<Statement> {
+	const id = getRandomUID();
+	const community = buildContainer(user, { ...input, id, parent: null });
+	const announcements = buildContainer(user, {
+		name: 'Announcements',
+		policy: JoinPolicy.open,
+		id: announcementsIdOf(id),
+		parent: community,
+	});
+
+	const batch = adminDb.batch();
+	batch.set(adminDb.collection(STATEMENTS).doc(community.statementId), community);
+	batch.set(adminDb.collection(STATEMENTS).doc(announcements.statementId), announcements);
+	for (const s of [community, announcements]) {
+		const sub = buildSubscription(s, user, Role.admin);
+		batch.set(adminDb.collection(SUBSCRIPTIONS).doc(sub.statementsSubscribeId), sub);
+	}
+	await batch.commit();
+
+	return community;
+}
+
+/** Create a group inside a community. v1: community admins only. */
+export async function createGroup(
+	user: SessionUser,
+	communityId: string,
+	input: ContainerInput,
+): Promise<Statement> {
+	const community = await getStatement(communityId);
+	if (!community || !isCommunity(community)) throw error(404, 'Community not found');
+
+	const role = (await rolesOf(user.uid, [communityId])).get(communityId);
+	if (!canCreateGroup(role)) throw error(403, 'Only community admins can create groups');
+
+	const group = buildContainer(user, { ...input, id: getRandomUID(), parent: community });
+	const sub = buildSubscription(group, user, Role.admin);
+
+	const batch = adminDb.batch();
+	batch.set(adminDb.collection(STATEMENTS).doc(group.statementId), group);
+	batch.set(adminDb.collection(SUBSCRIPTIONS).doc(sub.statementsSubscribeId), sub);
+	await batch.commit();
+
+	return group;
+}
+
+export type JoinResult = 'joined' | 'requested' | 'already';
+
+/**
+ * Join a community or group. Open → member at once; approval → waiting.
+ * Joining a community also joins its Announcements group.
+ * Joining a group needs community membership first.
+ */
+export async function join(user: SessionUser, statementId: string): Promise<JoinResult> {
+	const target = await getStatement(statementId);
+	if (!target || target.hide || (!isCommunity(target) && !isGroup(target))) {
+		throw error(404, 'Not found');
+	}
+
+	const parentId = isGroup(target) ? target.parentId : null;
+	const roles = await rolesOf(user.uid, [statementId, ...(parentId ? [parentId] : [])]);
+	const current = roles.get(statementId);
+	if (current === Role.banned) throw error(403, 'You cannot join this group');
+	if (isActiveRole(current)) return 'already';
+	if (current === Role.waiting) return 'requested';
+
+	if (parentId && !isActiveRole(roles.get(parentId))) {
+		throw error(403, 'Join the community first');
+	}
+
+	const role = roleOnJoin(policyOf(target));
+	const batch = adminDb.batch();
+	const sub = buildSubscription(target, user, role);
+	batch.set(adminDb.collection(SUBSCRIPTIONS).doc(sub.statementsSubscribeId), sub);
+
+	if (isCommunity(target) && role === Role.member) {
+		const announcements = await getStatement(announcementsIdOf(statementId));
+		if (announcements) {
+			const annSub = buildSubscription(announcements, user, Role.member);
+			batch.set(adminDb.collection(SUBSCRIPTIONS).doc(annSub.statementsSubscribeId), annSub);
+		}
+	}
+	await batch.commit();
+
+	return role === Role.member ? 'joined' : 'requested';
+}
+
+/** Leave a group (or a community, which also leaves all its groups). */
+export async function leave(user: SessionUser, statementId: string): Promise<void> {
+	const target = await getStatement(statementId);
+	if (!target) throw error(404, 'Not found');
+
+	const ids = [statementId];
+	if (isCommunity(target)) {
+		const groups = await adminDb
+			.collection(SUBSCRIPTIONS)
+			.where('userId', '==', user.uid)
+			.where('parentId', '==', statementId)
+			.get();
+		ids.push(...groups.docs.map((d) => (d.data() as StatementSubscription).statementId));
+	}
+
+	const batch = adminDb.batch();
+	for (const id of ids) batch.delete(adminDb.collection(SUBSCRIPTIONS).doc(subscriptionIdOf(user.uid, id)));
+	await batch.commit();
+}
+
+/** Admin answers a join request: approve → member (+ Announcements for a community), reject → removed. */
+export async function answerJoinRequest(
+	admin: SessionUser,
+	statementId: string,
+	memberId: string,
+	approve: boolean,
+): Promise<void> {
+	const target = await getStatement(statementId);
+	if (!target) throw error(404, 'Not found');
+
+	const communityId = isGroup(target) ? target.parentId : statementId;
+	const roles = await rolesOf(admin.uid, [statementId, communityId]);
+	if (!isAdminRole(roles.get(statementId)) && !isAdminRole(roles.get(communityId))) {
+		throw error(403, 'Only admins can answer join requests');
+	}
+
+	const ref = adminDb.collection(SUBSCRIPTIONS).doc(subscriptionIdOf(memberId, statementId));
+	const snap = await ref.get();
+	const request = snap.data() as StatementSubscription | undefined;
+	if (!request || request.role !== Role.waiting) throw error(404, 'No such request');
+
+	if (!approve) {
+		await ref.delete();
+
+		return;
+	}
+
+	const now = Date.now();
+	const batch = adminDb.batch();
+	batch.update(ref, { role: Role.member, lastUpdate: now });
+	if (isCommunity(target)) {
+		const announcements = await getStatement(announcementsIdOf(statementId));
+		if (announcements) {
+			const sub: StatementSubscription = {
+				...buildSubscription(announcements, admin, Role.member),
+				statementsSubscribeId: subscriptionIdOf(memberId, announcements.statementId),
+				userId: memberId,
+				user: request.user,
+			};
+			batch.set(adminDb.collection(SUBSCRIPTIONS).doc(sub.statementsSubscribeId), sub);
+		}
+	}
+	await batch.commit();
+}
+
+/** Post a plain chat message in a group. */
+export async function sendGroupMessage(
+	user: SessionUser,
+	groupId: string,
+	text: string,
+	replyToId?: string,
+): Promise<Statement> {
+	const body = text.trim();
+	if (!body) throw error(400, 'Empty message');
+	if (body.length > MAX_MESSAGE_LENGTH) throw error(400, 'Message is too long');
+
+	const group = await getStatement(groupId);
+	if (!group || !isGroup(group) || group.hide) throw error(404, 'Group not found');
+
+	const scopeId = group.accessScope && group.accessScope !== 'open' ? group.accessScope : null;
+	const roles = await rolesOf(user.uid, [groupId, group.parentId, ...(scopeId ? [scopeId] : [])]);
+	const role = roles.get(groupId);
+	const communityRole = roles.get(group.parentId);
+	const readable = canRead(group, scopeId ? roles.get(scopeId) : role, communityRole);
+	if (!readable || !canPost(group, role, communityRole)) {
+		throw error(403, 'You cannot post in this group');
+	}
+
+	const replyTarget = replyToId ? await getStatement(replyToId) : null;
+	const base = createStatementObject({
+		statement: body,
+		statementType: StatementType.statement,
+		parentId: groupId,
+		topParentId: group.topParentId || group.parentId,
+		parents: [...(group.parents ?? []), groupId],
+		parentAccessScope: group.accessScope,
+		creatorId: user.uid,
+		creator: toUser(user),
+		sourceApp: SourceApp.CHAT,
+	});
+	if (!base) throw error(500, 'Failed to build message');
+
+	const message: Statement = {
+		...base,
+		...(replyTarget && replyTarget.parentId === groupId
+			? {
+					replyTo: {
+						statementId: replyTarget.statementId,
+						statement: replyTarget.statement.slice(0, 140),
+						creatorDisplayName: replyTarget.creator?.displayName ?? 'Anonymous',
+					},
+				}
+			: {}),
+	};
+
+	await adminDb.collection(STATEMENTS).doc(message.statementId).set(message);
+
+	return message;
+}
+
+/** Opening a group marks what is there as read (badge → 0). */
+export async function markSeen(uid: string, statement: Statement): Promise<void> {
+	const ref = adminDb.collection(SUBSCRIPTIONS).doc(subscriptionIdOf(uid, statement.statementId));
+	try {
+		await ref.update({ seenMessageCount: statement.descendantMessageCount ?? 0, lastReadTimestamp: Date.now() });
+	} catch (e) {
+		// No subscription (reading an open group without joining) is fine.
+		console.info('[chat] markSeen skipped:', e instanceof Error ? e.message : e);
+	}
+}

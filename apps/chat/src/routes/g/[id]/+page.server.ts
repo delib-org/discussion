@@ -1,0 +1,42 @@
+/** `/g/[id]` — one group: messages, composer, join/leave, join requests. */
+import { fail } from '@sveltejs/kit';
+import type { Actions, PageServerLoad } from './$types';
+import { loadGroup } from '$lib/server/groups';
+import { markSeen, sendGroupMessage } from '$lib/server/groupWrites';
+import { membershipActions } from '$lib/server/membershipActions';
+import { messageOf, statusOf } from '$lib/server/groupForms';
+import { requireUser } from '$lib/server/requireUser';
+import { getStatement } from '$lib/server/conversation';
+
+export const load: PageServerLoad = async ({ locals, params, url }) => {
+	const user = requireUser(locals.user, url);
+	const group = await loadGroup(params.id, user.uid);
+	if (group.canRead) await markSeen(user.uid, group.group);
+
+	return { ...group, uid: user.uid };
+};
+
+export const actions: Actions = {
+	...membershipActions,
+	send: async ({ request, locals, params, url }) => {
+		const user = requireUser(locals.user, url);
+		const form = await request.formData();
+		const text = String(form.get('text') ?? '');
+		const replyTo = String(form.get('replyTo') ?? '') || undefined;
+		try {
+			await sendGroupMessage(user, params.id, text, replyTo);
+		} catch (e) {
+			return fail(statusOf(e), { error: messageOf(e, 'Failed to send'), text });
+		}
+
+		return { sent: true };
+	},
+	/** Called after live messages arrive while the group is open, so the badge stays at 0. */
+	seen: async ({ locals, params, url }) => {
+		const user = requireUser(locals.user, url);
+		const group = await getStatement(params.id);
+		if (group) await markSeen(user.uid, group);
+
+		return { seen: true };
+	},
+};
