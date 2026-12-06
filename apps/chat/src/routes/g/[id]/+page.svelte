@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
+	import { tick } from 'svelte';
 	import { enhance } from '$app/forms';
 	import type { Statement } from '@freedi/shared-types';
 	import type { ActionData, PageData } from './$types';
@@ -42,14 +42,23 @@
 		}, SEEN_DEBOUNCE_MS);
 	}
 
-	onMount(() => {
+	// Re-subscribe whenever the group or the right to read it changes: SvelteKit
+	// reuses this component between /g/<id> pages, and joining flips canRead in place.
+	const groupId = $derived(data.group.statementId);
+	const accessScope = $derived(data.group.accessScope);
+	const readable = $derived(data.canRead);
+
+	$effect(() => {
+		live = null;
+		replyTo = null;
 		scrollToEnd();
-		if (!data.canRead) return;
+		if (!readable) return;
+
 		let first = true;
-		const stop = subscribeToGroupMessages(data.group, (next) => {
+		const stop = subscribeToGroupMessages({ statementId: groupId, accessScope }, (next) => {
 			live = next;
 			scrollToEnd();
-			if (!first && isMember) reportSeen();
+			if (!first) reportSeen();
 			first = false;
 		});
 

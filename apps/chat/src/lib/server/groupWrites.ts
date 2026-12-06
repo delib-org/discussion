@@ -214,23 +214,33 @@ export async function join(user: SessionUser, statementId: string): Promise<Join
 	return role === Role.member ? 'joined' : 'requested';
 }
 
-/** Leave a group (or a community, which also leaves all its groups). */
+/**
+ * Leave a group (or a community, which also leaves all its groups).
+ * A ban is kept: leaving must not erase it, or the banned person could rejoin.
+ */
 export async function leave(user: SessionUser, statementId: string): Promise<void> {
 	const target = await getStatement(statementId);
-	if (!target) throw error(404, 'Not found');
+	if (!target || (!isCommunity(target) && !isGroup(target))) throw error(404, 'Not found');
 
-	const ids = [statementId];
+	const ownRef = adminDb.collection(SUBSCRIPTIONS).doc(subscriptionIdOf(user.uid, statementId));
+	const own = (await ownRef.get()).data() as StatementSubscription | undefined;
+	if (!own) return;
+	if (own.role === Role.banned) throw error(403, 'You cannot leave while banned');
+
+	const refs = [ownRef];
 	if (isCommunity(target)) {
 		const groups = await adminDb
 			.collection(SUBSCRIPTIONS)
 			.where('userId', '==', user.uid)
 			.where('parentId', '==', statementId)
 			.get();
-		ids.push(...groups.docs.map((d) => (d.data() as StatementSubscription).statementId));
+		for (const doc of groups.docs) {
+			if ((doc.data() as StatementSubscription).role !== Role.banned) refs.push(doc.ref);
+		}
 	}
 
 	const batch = adminDb.batch();
-	for (const id of ids) batch.delete(adminDb.collection(SUBSCRIPTIONS).doc(subscriptionIdOf(user.uid, id)));
+	for (const ref of refs) batch.delete(ref);
 	await batch.commit();
 }
 

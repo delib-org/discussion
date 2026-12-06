@@ -23,7 +23,7 @@ import {
 	type SimpleStatement,
 } from '@freedi/shared-types';
 import { adminDb } from './firebaseAdmin';
-import { getStatement } from './conversation';
+import { getStatement, isInGroupTree } from './conversation';
 import type { SessionUser } from './writeActions';
 
 /** A SessionUser is enough to identify the subscriber on the subscription doc. */
@@ -84,7 +84,8 @@ export async function followQuestion(
 	token: string,
 ): Promise<void> {
 	const statement = await getStatement(statementId);
-	if (!statement) throw new Error('Question not found');
+	// Following writes `role: member`; on a group that would skip join approval.
+	if (!statement || (await isInGroupTree(statement))) throw new Error('Question not found');
 
 	const subId = getStatementSubscriptionId(statementId, toUser(user));
 	if (!subId) throw new Error('Could not derive subscription id');
@@ -182,7 +183,8 @@ export async function setQuestionFrequency(
 
 	// Ensure the subscription doc exists with the question snapshot (first follow).
 	const statement = await getStatement(statementId);
-	if (!statement) throw new Error('Question not found');
+	// Following writes `role: member`; on a group that would skip join approval.
+	if (!statement || (await isInGroupTree(statement))) throw new Error('Question not found');
 
 	if (token) await storeToken(user, token);
 

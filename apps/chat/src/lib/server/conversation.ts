@@ -8,7 +8,7 @@
  * bypasses `firestore.rules`.
  */
 import { error } from '@sveltejs/kit';
-import { Collections, Visibility } from '@freedi/shared-types';
+import { Collections, StatementType, Visibility } from '@freedi/shared-types';
 import type { Statement } from '@freedi/shared-types';
 import { adminDb } from './firebaseAdmin';
 
@@ -79,7 +79,7 @@ export async function loadConversation(
 	user: { uid: string } | null,
 ): Promise<ConversationLoad> {
 	const root = await getStatement(rootId);
-	if (!root) throw error(404, 'Question not found');
+	if (!root || (await isInGroupTree(root))) throw error(404, 'Question not found');
 
 	assertCanRead(root, user);
 
@@ -96,6 +96,19 @@ export async function loadConversation(
 	}
 
 	return { root, statements };
+}
+
+/**
+ * Communities, groups and their messages are read only through `/c` and `/g`,
+ * which check membership. Every other route must refuse them.
+ */
+export async function isInGroupTree(s: Statement): Promise<boolean> {
+	if (s.statementType === StatementType.group) return true;
+	const topId = s.topParentId;
+	if (!topId || topId === s.statementId || topId === 'top') return false;
+	const top = await getStatement(topId);
+
+	return top?.statementType === StatementType.group;
 }
 
 export function assertCanRead(root: Statement, user: { uid: string } | null): void {
