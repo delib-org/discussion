@@ -46,6 +46,8 @@ vi.mock('../conversation', () => ({
 		lastUpdate: 1,
 		createdAt: 1,
 	})),
+	// Ids starting with "group-" stand for a community, group or group message.
+	isInGroupTree: vi.fn(async (statement: { statementId: string }) => statement.statementId.startsWith('group-')),
 }));
 
 import {
@@ -113,5 +115,11 @@ describe('pushActions: a token is delivered from pushNotifications only', () => 
 		const [subscription] = writesTo(SUBS);
 		expect(subscription.data.getPushNotification).toBe(false);
 		expect(subscription.data.tokens).toEqual({ arrayRemove: 'device-1' });
+	});
+
+	it('refuses to follow a group: following would make the person a member without approval', async () => {
+		await expect(followQuestion(USER as never, 'group-1', 'device-1')).rejects.toThrow();
+		await expect(setQuestionFrequency(USER as never, 'group-1', 'daily')).rejects.toThrow();
+		expect(writesTo(SUBS)).toHaveLength(0);
 	});
 });

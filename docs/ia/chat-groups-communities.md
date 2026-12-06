@@ -1,0 +1,117 @@
+# IA spec: Groups and Communities in the chat app (v1 draft)
+
+Status: draft for Tal's review, 2026-12-06. Nothing is built yet.
+Source: MLP in the "אפליקציית דיון קהילתית" doc ("an app like WhatsApp: discussion groups, communities").
+The doc names the two objects and nothing more, so everything below marked **[guess]** is my reading and needs a yes/no.
+
+Design rule from Tal: the chat app will be **separated from Freedi-app** but keep **the same data structure**.
+So this spec adds **no new collection and (almost) no new field**. Everything maps onto
+`statements` + `statementsSubscribe` as Freedi already stores them, and the existing
+`firestore.rules`, unread counter and push pipeline work unchanged. The UI can live in any repo.
+
+---
+
+## 1. Objects (one name per concept)
+
+| UI name (he / en) | What it is | Stored as |
+|---|---|---|
+| קהילה / Community | A container of groups, with its own members. Like a WhatsApp community. | `statements/{id}`: `statementType: group`, `parentId: 'top'`, `topParentId: id` |
+| קבוצה / Group | A chat room where members talk. Lives inside a community, or stands alone. | `statements/{id}`: `statementType: group`, `parentId: communityId` (or `'top'` when standalone) |
+| קבוצת הכרזות / Announcements | The community's built-in group; every community member is in it; only admins post. **[guess]** | A Group created with the community. Needs one flag, see §6 Q3 |
+| הודעה / Message | One line of chat in a group. | `statements/{id}`: `statementType: statement`, `parentId: groupId`, `replyTo` for a quoted reply |
+| חבר/ה / Member | A person's place in a community or group, with a role. | `statementsSubscribe/{uid}--{statementId}`: `role: admin \| member \| waiting \| banned` |
+| דיון / Discussion | A message promoted to a structured debate (question → options → strengthen/critique). Today's `apps/chat`. | Same tree: a `question` child of the group. **[guess]** — later phase |
+
+Synonyms to avoid in UI, i18n keys and code: "space", "room", "channel", "chat" for a Group; "org" for a Community.
+(`Organization` in shared-types is a Studio billing tenant, not a community.)
+
+## 2. Hierarchy
+
+**Change to `apps/chat/PLAN.md` §1.1:** that plan says to "drop the legacy `group` root type" and makes every
+conversation root a `question` with `isRoot: true`. This spec brings `group` back, but only as the **container**
+(Community, Group), never as a debate node. A `question` keeps its meaning from PLAN.md: inside a group it is a
+Discussion (child of the group, `isRoot: false`); a public standalone question (`isRoot: true`) still works as today.
+The containment table gains `group → group | statement | question`. PLAN.md should be updated to match once this is approved.
+
+
+```
+Community (group, parentId 'top')
+├── Announcements (group)           ← everyone in the community, admins post
+├── Group A (group)
+│   ├── Message
+│   ├── Message (replyTo → Message)
+│   └── … (later) Discussion (question) → options → evidence
+└── Group B (group, access: secret)
+Standalone group (group, parentId 'top')  ← a group with no community, like a normal WhatsApp group
+```
+
+Depth is fixed at two container levels. A group inside a group is not allowed in v1. **[guess]**
+
+## 3. Membership and access (reuses Freedi as is)
+
+- Who may join is `membership.access` on the community or group, the same enum Freedi uses:
+  - `openForRegistered`: any signed-in person with the link joins at once.
+  - `moderated`: request to join, an admin approves (`role: waiting` → `member`).
+  - `secret`: by invitation only.
+- `accessScope` is set on every statement exactly as Freedi does, so the existing rules already keep a
+  secret group's messages unreadable to non-members. (The current `apps/chat` uses its own
+  `visibility` + `memberIds` and enforces private only on the server. Groups should use Freedi's model instead.)
+- Joining a community makes you a member of the community and its Announcements group only.
+  Other groups are listed; you join each one (open groups with one tap). **[guess, this is how WhatsApp works]**
+- Community admin is admin of every group in it (Freedi's "host role at the top" rule already does this).
+- Creator of a community or standalone group gets `role: admin`.
+
+## 4. Screens (inventory)
+
+| # | Screen | Route | Shows | Main actions |
+|---|---|---|---|---|
+| 1 | Chats (home) | `/` | Every group I'm in, newest activity first, unread badge per row, community name as a subtitle | Open group; New group; New community |
+| 2 | Communities | `/communities` | Communities I'm in | Open community |
+| 3 | Community | `/c/[id]` | Description, Announcements, my groups, other groups I can join | Join group; Create group (admins **[guess]**: or any member?); Invite link; Members |
+| 4 | Group | `/g/[id]` | Flat message list, WhatsApp style, newest at bottom; composer | Send; Reply (quote); Mark messages → "Ask AI" (MLP item 4, separate thread) |
+| 5 | Group info | `/g/[id]/info` | Name, description, members + roles, access | Invite link; Leave; Admin: approve requests, promote, remove, change access |
+| 6 | New community / new group | `/new/community`, `/new/group?community=` | Name, description, image, access | Create |
+| 7 | Join | `/join/[id]` (+ existing `/invite/[token]`) | What you are joining, who is in it | Join / Request to join |
+
+Navigation: bottom tab bar with two tabs, **Chats** and **Communities**. Every screen has a back path to its parent
+(Group → Community → Communities, or Group → Chats).
+
+## 5. Task flows
+
+1. **Start a community:** Communities → New community → name + access → lands in Community with Announcements already there → Invite link.
+2. **Join by link:** open link → sign in with Google if needed → Join (or Request) → Community screen.
+3. **Talk:** Chats → group with a badge → read → write. Badge clears on open (`seenMessageCount = descendantMessageCount`).
+4. **Admin approves:** push "X asked to join" → Group info → Approve.
+
+## 6. Data reads the UI needs (all existing indexes or one new one)
+
+- Chats list: `statementsSubscribe where userId == me, statementType == group, orderBy lastUpdate desc`.
+- Unread per row: `statement.descendantMessageCount − subscription.seenMessageCount` (server already maintains both).
+- App badge (native wrapper): sum of the above over my subscriptions.
+- Groups of a community: `statements where parentId == communityId, statementType == group`.
+- Messages: `statements where parentId == groupId, orderBy createdAt` with a page limit.
+
+## 7. Open questions for Tal
+
+1. **Where to build:** inside `apps/chat` now (fast, keeps its SSR + auth) and move it with the split, or wait for the split repo? I recommend building on the data model now, with UI in `apps/chat`, because nothing here ties it to Freedi-app beyond `@freedi/shared-types`.
+2. **Messages vs. dialectic replies:** in a group, are plain messages the default (WhatsApp) and the typed strengthen/critique tree something you open from a message? I assume yes.
+3. **Announcements-only posting** needs one new optional field, e.g. `statementSettings.onlyAdminsPost: boolean`, in shared-types. OK to add?
+4. **Who creates groups in a community:** admins only, or any member (WhatsApp lets admins choose)? I assume admins only in v1.
+5. **Public communities:** should communities be discoverable/SEO like today's public questions, or always by link? I assume by link only.
+
+---
+
+## 8. What v1 builds (2026-12-06, in `apps/chat`)
+
+Decisions taken while building, each reversible:
+
+- **No standalone groups yet.** Every group lives in a community, so "group with `parentId: 'top'`" always means a Community. Standalone groups need a way to tell them from communities (a field in shared-types), so they wait.
+- **Announcements needs no new field.** Its id is fixed: `<communityId>--announcements` (`announcementsIdOf`). Only admins post there; the server enforces it (all chat writes go through the server).
+- **Two join choices:** "open" and "ask to join" (`Access.moderated`). An open community is `openForRegistered`; an open group stores no setting and inherits the community's scope. Invite-only (`secret`) waits for an invite flow.
+- **Only community admins create groups.**
+- **Opening a group marks it read** (`seenMessageCount = descendantMessageCount`); live messages while the page is open mark it again after 2 s.
+
+Routes: `/chats`, `/communities`, `/new/community`, `/c/[id]`, `/c/[id]/new-group`, `/g/[id]`.
+Code: `src/lib/groups/model.ts` (pure rules, tested), `src/lib/server/{groups,groupWrites,membershipActions}.ts`, `src/lib/groups/realtimeGroup.ts`.
+
+Depends on Freedi's Cloud Functions in the shared Firebase project for `descendantMessageCount`, `lastChildUpdate` and `lastSubStatements` (unread badge, ordering, preview line).

@@ -1,0 +1,257 @@
+/**
+ * Server-only reads for Communities & Groups (admin SDK).
+ * Admin reads skip firestore.rules, so every load checks access in code with
+ * `canRead` (which mirrors the rules) before returning messages.
+ */
+import { error } from '@sveltejs/kit';
+import { Collections, Role, StatementType } from '@freedi/shared-types';
+import type { Statement, StatementSubscription } from '@freedi/shared-types';
+import { adminDb } from './firebaseAdmin';
+import { getStatement, toStatement, withTimeout } from './conversation';
+import {
+	TOP_PARENT,
+	announcementsIdOf,
+	canCreateGroup,
+	canPost,
+	canRead,
+	isActiveRole,
+	isAdminRole,
+	isAnnouncements,
+	isCommunity,
+	isGroup,
+	isMessage,
+	lastActivityOf,
+	policyOf,
+	subscriptionIdOf,
+	unreadCount,
+	type JoinPolicy,
+} from '$lib/groups/model';
+
+const STATEMENTS = Collections.statements;
+const SUBSCRIPTIONS = Collections.statementsSubscribe;
+const MESSAGE_PAGE = 100;
+
+export interface ChatRow {
+	group: Statement;
+	communityName: string | null;
+	unread: number;
+	lastActivity: number;
+	isAnnouncements: boolean;
+}
+
+export interface CommunityRow {
+	community: Statement;
+	role: Role;
+	unread: number;
+}
+
+/** Roles of one person at many statements, in one multi-get. */
+export async function rolesOf(uid: string, statementIds: string[]): Promise<Map<string, Role>> {
+	const ids = [...new Set(statementIds.filter((id) => id && id !== TOP_PARENT))];
+	const roles = new Map<string, Role>();
+	if (ids.length === 0) return roles;
+
+	const refs = ids.map((id) => adminDb.collection(SUBSCRIPTIONS).doc(subscriptionIdOf(uid, id)));
+	const snaps = await withTimeout(adminDb.getAll(...refs), 'roles');
+	snaps.forEach((snap, i) => {
+		const role = snap.exists ? (snap.data()?.role as Role | undefined) : undefined;
+		if (role) roles.set(ids[i], role);
+	});
+
+	return roles;
+}
+
+async function getMany(ids: string[]): Promise<Map<string, Statement>> {
+	const unique = [...new Set(ids)];
+	const out = new Map<string, Statement>();
+	if (unique.length === 0) return out;
+
+	const snaps = await withTimeout(
+		adminDb.getAll(...unique.map((id) => adminDb.collection(STATEMENTS).doc(id))),
+		'statements',
+	);
+	for (const snap of snaps) {
+		if (snap.exists) out.set(snap.id, toStatement(snap.data()));
+	}
+
+	return out;
+}
+
+async function mySubscriptions(uid: string): Promise<StatementSubscription[]> {
+	const snap = await withTimeout(
+		adminDb
+			.collection(SUBSCRIPTIONS)
+			.where('userId', '==', uid)
+			.where('statementType', '==', StatementType.group)
+			.get(),
+		'my group subscriptions',
+	);
+
+	return snap.docs
+		.map((d) => d.data() as StatementSubscription)
+		.filter((sub) => isActiveRole(sub.role));
+}
+
+/** Screen 1 — every group I'm in, newest activity first. */
+export async function loadMyChats(uid: string): Promise<ChatRow[]> {
+	const subs = (await mySubscriptions(uid)).filter((s) => s.parentId && s.parentId !== TOP_PARENT);
+	const groups = await getMany(subs.map((s) => s.statementId));
+	const communities = await getMany(subs.map((s) => s.parentId ?? ''));
+
+	const rows: ChatRow[] = [];
+	for (const sub of subs) {
+		const group = groups.get(sub.statementId);
+		if (!group || group.hide) continue;
+		rows.push({
+			group,
+			communityName: communities.get(group.parentId)?.statement ?? null,
+			unread: unreadCount(group, sub),
+			lastActivity: lastActivityOf(group),
+			isAnnouncements: isAnnouncements(group),
+		});
+	}
+
+	return rows.sort((a, b) => b.lastActivity - a.lastActivity);
+}
+
+/** Screen 2 — communities I'm in. */
+export async function loadMyCommunities(uid: string): Promise<CommunityRow[]> {
+	const subs = (await mySubscriptions(uid)).filter((s) => s.parentId === TOP_PARENT);
+	const communities = await getMany(subs.map((s) => s.statementId));
+
+	const rows: CommunityRow[] = [];
+	for (const sub of subs) {
+		const community = communities.get(sub.statementId);
+		if (!community || community.hide) continue;
+		rows.push({ community, role: sub.role, unread: unreadCount(community, sub) });
+	}
+
+	return rows.sort((a, b) => lastActivityOf(b.community) - lastActivityOf(a.community));
+}
+
+export interface CommunityGroupRow {
+	group: Statement;
+	role: Role | null;
+	policy: JoinPolicy;
+	isAnnouncements: boolean;
+}
+
+export interface CommunityLoad {
+	community: Statement;
+	role: Role | null;
+	policy: JoinPolicy;
+	canCreateGroup: boolean;
+	groups: CommunityGroupRow[];
+	waiting: StatementSubscription[];
+}
+
+/** Screen 3 — a community, its groups and (for admins) people waiting to join. */
+export async function loadCommunity(id: string, uid: string): Promise<CommunityLoad> {
+	const community = await getStatement(id);
+	if (!community || !isCommunity(community) || community.hide) throw error(404, 'Community not found');
+
+	const role = (await rolesOf(uid, [id])).get(id) ?? null;
+	const policy = policyOf(community);
+
+	// A non-member sees the community card and a Join button, never its groups.
+	if (!isActiveRole(role)) {
+		return { community, role, policy, canCreateGroup: false, groups: [], waiting: [] };
+	}
+
+	const snap = await withTimeout(
+		adminDb.collection(STATEMENTS).where('parentId', '==', id).where('statementType', '==', StatementType.group).get(),
+		'community groups',
+	);
+	const groupDocs = snap.docs.map((d) => toStatement(d.data())).filter((g) => !g.hide);
+	const groupRoles = await rolesOf(uid, groupDocs.map((g) => g.statementId));
+
+	const groups = groupDocs
+		.map((group) => ({
+			group,
+			role: groupRoles.get(group.statementId) ?? null,
+			policy: policyOf(group),
+			isAnnouncements: isAnnouncements(group),
+		}))
+		.sort((a, b) => {
+			if (a.isAnnouncements !== b.isAnnouncements) return a.isAnnouncements ? -1 : 1;
+
+			return lastActivityOf(b.group) - lastActivityOf(a.group);
+		});
+
+	const waiting = isAdminRole(role) ? await waitingFor(id) : [];
+
+	return { community, role, policy, canCreateGroup: canCreateGroup(role), groups, waiting };
+}
+
+async function waitingFor(statementId: string): Promise<StatementSubscription[]> {
+	const snap = await withTimeout(
+		adminDb
+			.collection(SUBSCRIPTIONS)
+			.where('statementId', '==', statementId)
+			.where('role', '==', Role.waiting)
+			.get(),
+		'waiting members',
+	);
+
+	return snap.docs.map((d) => d.data() as StatementSubscription);
+}
+
+export interface GroupLoad {
+	group: Statement;
+	community: Statement;
+	role: Role | null;
+	communityRole: Role | null;
+	policy: JoinPolicy;
+	canRead: boolean;
+	canPost: boolean;
+	isAdmin: boolean;
+	isAnnouncements: boolean;
+	messages: Statement[];
+	waiting: StatementSubscription[];
+}
+
+/** Screen 4 — one group and its latest messages, oldest first. */
+export async function loadGroup(id: string, uid: string): Promise<GroupLoad> {
+	const group = await getStatement(id);
+	if (!group || !isGroup(group) || group.hide) throw error(404, 'Group not found');
+
+	const community = await getStatement(group.parentId);
+	if (!community) throw error(404, 'Community not found');
+
+	const scopeId = group.accessScope && group.accessScope !== 'open' ? group.accessScope : null;
+	const roles = await rolesOf(uid, [id, community.statementId, ...(scopeId ? [scopeId] : [])]);
+	const role = roles.get(id) ?? null;
+	const communityRole = roles.get(community.statementId) ?? null;
+	const roleAtScope = scopeId ? (roles.get(scopeId) ?? null) : role;
+	const readable = canRead(group, roleAtScope, communityRole);
+	const isAdmin = isAdminRole(role) || isAdminRole(communityRole);
+
+	const base = {
+		group,
+		community,
+		role,
+		communityRole,
+		policy: policyOf(group),
+		canRead: readable,
+		canPost: readable && canPost(group, role, communityRole),
+		isAdmin,
+		isAnnouncements: isAnnouncements(group),
+	};
+
+	if (!readable) return { ...base, messages: [], waiting: [] };
+
+	const snap = await withTimeout(
+		adminDb.collection(STATEMENTS).where('parentId', '==', id).orderBy('createdAt', 'desc').limit(MESSAGE_PAGE).get(),
+		'group messages',
+	);
+	const messages = snap.docs
+		.map((d) => toStatement(d.data()))
+		.filter(isMessage)
+		.reverse();
+
+	const waiting = isAdmin ? await waitingFor(id) : [];
+
+	return { ...base, messages, waiting };
+}
+
+export { announcementsIdOf };

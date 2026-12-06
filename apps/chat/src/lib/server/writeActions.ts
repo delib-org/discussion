@@ -20,7 +20,7 @@ import type { Statement, User } from '@freedi/shared-types';
 import { assertAllowedEdge } from '@freedi/evidence';
 import { adminDb } from './firebaseAdmin';
 import { toNodeKind, resolveKind, composerChoicesFor, type ComposerChoice } from '$lib/chat/node';
-import { getStatement } from './conversation';
+import { getStatement, isInGroupTree } from './conversation';
 
 const STATEMENTS = Collections.statements;
 
@@ -101,7 +101,7 @@ export async function sendMessage(user: SessionUser, input: SendMessageInput): P
 	if (!text?.trim()) throw error(400, 'Empty message');
 
 	const parent = await getStatement(parentId);
-	if (!parent) throw error(404, 'Parent not found');
+	if (!parent || (await isInGroupTree(parent))) throw error(404, 'Parent not found');
 
 	// The composer can only offer choices valid for the parent type.
 	if (!composerChoicesFor(parent.statementType).includes(kind)) {
@@ -192,7 +192,7 @@ export async function evaluate(
 	if (!isEvaluationInRange(value)) throw error(400, 'Evaluation is out of range');
 
 	const statement = await getStatement(statementId);
-	if (!statement) throw error(404, 'Statement not found');
+	if (!statement || (await isInGroupTree(statement))) throw error(404, 'Statement not found');
 	if (statement.statementType !== StatementType.option && statement.statementType !== StatementType.evidence) {
 		throw error(400, 'Only options and evidence are votable');
 	}
