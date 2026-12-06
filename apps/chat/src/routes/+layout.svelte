@@ -54,6 +54,9 @@
 		return initInstallCapture();
 	});
 
+	// Chats & groups have their own WhatsApp-style app bar and bottom tabs.
+	const inMessenger = $derived(page.route.id?.startsWith('/(messenger)') ?? false);
+
 	const signInHref = $derived(`/signin?redirectTo=${encodeURIComponent(page.url.pathname)}`);
 
 	async function signOut() {
@@ -68,6 +71,7 @@
 	}
 </script>
 
+{#if !inMessenger}
 <header class="topbar">
 	<div class="topbar__inner">
 		<a class="topbar__brand" href="/">
@@ -130,6 +134,7 @@
 		</nav>
 	</div>
 </header>
+{/if}
 
 {@render children()}
 

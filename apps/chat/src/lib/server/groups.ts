@@ -24,7 +24,11 @@ import {
 	policyOf,
 	subscriptionIdOf,
 	unreadCount,
+	readByAllUpTo,
+	sortMembers,
+	toMemberSummary,
 	type JoinPolicy,
+	type MemberSummary,
 } from '$lib/groups/model';
 
 const STATEMENTS = Collections.statements;
@@ -143,6 +147,7 @@ export interface CommunityLoad {
 	canCreateGroup: boolean;
 	groups: CommunityGroupRow[];
 	waiting: StatementSubscription[];
+	memberCount: number;
 }
 
 /** Screen 3 — a community, its groups and (for admins) people waiting to join. */
@@ -155,7 +160,7 @@ export async function loadCommunity(id: string, uid: string): Promise<CommunityL
 
 	// A non-member sees the community card and a Join button, never its groups.
 	if (!isActiveRole(role)) {
-		return { community, role, policy, canCreateGroup: false, groups: [], waiting: [] };
+		return { community, role, policy, canCreateGroup: false, groups: [], waiting: [], memberCount: await countMembers(id) };
 	}
 
 	const snap = await withTimeout(
@@ -180,7 +185,29 @@ export async function loadCommunity(id: string, uid: string): Promise<CommunityL
 
 	const waiting = isAdminRole(role) ? await waitingFor(id) : [];
 
-	return { community, role, policy, canCreateGroup: canCreateGroup(role), groups, waiting };
+	return {
+		community,
+		role,
+		policy,
+		canCreateGroup: canCreateGroup(role),
+		groups,
+		waiting,
+		memberCount: await countMembers(id),
+	};
+}
+
+async function countMembers(statementId: string): Promise<number> {
+	const snap = await withTimeout(
+		adminDb
+			.collection(SUBSCRIPTIONS)
+			.where('statementId', '==', statementId)
+			.where('role', 'in', [Role.admin, Role.member, Role.creator])
+			.count()
+			.get(),
+		'member count',
+	);
+
+	return snap.data().count;
 }
 
 async function waitingFor(statementId: string): Promise<StatementSubscription[]> {
@@ -208,6 +235,25 @@ export interface GroupLoad {
 	isAnnouncements: boolean;
 	messages: Statement[];
 	waiting: StatementSubscription[];
+	members: MemberSummary[];
+	/** My messages up to this time are read by every other member (two ticks). */
+	readByAllUpTo: number | null;
+	/** When I opened the group before this visit, for the unread divider. */
+	myLastRead: number;
+}
+
+/** Everyone with a membership record at this group, split into active and waiting. */
+async function membersOf(statementId: string): Promise<{ active: MemberSummary[]; waiting: StatementSubscription[] }> {
+	const snap = await withTimeout(
+		adminDb.collection(SUBSCRIPTIONS).where('statementId', '==', statementId).get(),
+		'members',
+	);
+	const subs = snap.docs.map((d) => d.data() as StatementSubscription);
+
+	return {
+		active: subs.filter((s) => isActiveRole(s.role)).map(toMemberSummary),
+		waiting: subs.filter((s) => s.role === Role.waiting),
+	};
 }
 
 /** Screen 4 — one group and its latest messages, oldest first. */
@@ -238,7 +284,7 @@ export async function loadGroup(id: string, uid: string): Promise<GroupLoad> {
 		isAnnouncements: isAnnouncements(group),
 	};
 
-	if (!readable) return { ...base, messages: [], waiting: [] };
+	if (!readable) return { ...base, messages: [], waiting: [], members: [], readByAllUpTo: null, myLastRead: 0 };
 
 	const snap = await withTimeout(
 		adminDb.collection(STATEMENTS).where('parentId', '==', id).orderBy('createdAt', 'desc').limit(MESSAGE_PAGE).get(),
@@ -249,9 +295,17 @@ export async function loadGroup(id: string, uid: string): Promise<GroupLoad> {
 		.filter(isMessage)
 		.reverse();
 
-	const waiting = isAdmin ? await waitingFor(id) : [];
+	const { active, waiting } = await membersOf(id);
+	const me = active.find((m) => m.uid === uid);
 
-	return { ...base, messages, waiting };
+	return {
+		...base,
+		messages,
+		waiting: isAdmin ? waiting : [],
+		members: sortMembers(active, uid),
+		readByAllUpTo: readByAllUpTo(active, uid),
+		myLastRead: me?.lastRead ?? 0,
+	};
 }
 
 export { announcementsIdOf };

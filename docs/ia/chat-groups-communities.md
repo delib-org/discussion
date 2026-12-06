@@ -115,3 +115,14 @@ Routes: `/chats`, `/communities`, `/new/community`, `/c/[id]`, `/c/[id]/new-grou
 Code: `src/lib/groups/model.ts` (pure rules, tested), `src/lib/server/{groups,groupWrites,membershipActions}.ts`, `src/lib/groups/realtimeGroup.ts`.
 
 Depends on Freedi's Cloud Functions in the shared Firebase project for `descendantMessageCount`, `lastChildUpdate` and `lastSubStatements` (unread badge, ordering, preview line).
+
+## 9. Messenger look (2026-12-06)
+
+The groups screens follow the layout people know from messaging apps, with the app's own name, icons and colours.
+
+- All group screens live in the `(messenger)` route group and share one shell (`(messenger)/+layout.svelte`): an app bar on top, the content, and bottom tabs (Chats, Communities) on the two list screens. The URLs did not change.
+- New screen: **Group info** at `/g/[id]/info` (description, community, invite link, members, exit). The conversation's title opens it.
+- Conversation: bubbles with a tail on the first of a run, sender name and colour on others' messages, time inside the bubble, date chips, an "N unread messages" divider, a quoted message above a reply (swipe or hover to reply), a pill composer with a round send button.
+- **Sent / Read** ticks on one's own messages. No new field: a message is "Read" when every other member's `lastReadTimestamp` is at or past it (`readByAllUpTo`).
+- **Seen** is reported by the client (`?/seen` action) once the conversation is open, not by `load`, because link preloading runs `load` on hover.
+- Text added for these screens that `@freedi/shared-i18n` does not have yet lives in `apps/chat/src/lib/i18n-local/` and is merged over the shared dictionary. Move it to the shared package when the split publishes it.

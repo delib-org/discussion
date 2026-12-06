@@ -10,8 +10,9 @@ import { getStatement } from '$lib/server/conversation';
 
 export const load: PageServerLoad = async ({ locals, params, url }) => {
 	const user = requireUser(locals.user, url);
+	// No writes here: SvelteKit also runs `load` to preload a link on hover or touch,
+	// and that must not mark the group as read. The page posts `?/seen` once shown.
 	const group = await loadGroup(params.id, user.uid);
-	if (group.canRead) await markSeen(user.uid, group.group);
 
 	return { ...group, uid: user.uid };
 };

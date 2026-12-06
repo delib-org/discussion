@@ -1,12 +1,16 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { t } from '$lib/i18n';
+	import RowButton from '$lib/components/messenger/RowButton.svelte';
+
+	/** Path people open to join (e.g. `/c/<id>` or `/g/<id>`). */
+	let { path }: { path: string } = $props();
 
 	const COPIED_MS = 2000;
 	let copied = $state(false);
 
-	async function copy() {
-		const link = `${page.url.origin}${page.url.pathname}`;
+	async function share() {
+		const link = `${page.url.origin}${path}`;
 		try {
 			if (navigator.share) {
 				await navigator.share({ url: link });
@@ -23,19 +27,4 @@
 	}
 </script>
 
-<button type="button" class="invite-link" onclick={copy}>
-	🔗 {copied ? $t('Link copied') : $t('Invite link')}
-</button>
-
-<style lang="scss">
-	.invite-link {
-		font: inherit;
-		font-size: 0.85rem;
-		padding: var(--space-xs) var(--space-md);
-		border: 1px solid var(--border-strong);
-		border-radius: var(--radius-pill);
-		background: transparent;
-		color: var(--text-body);
-		cursor: pointer;
-	}
-</style>
+<RowButton icon="link" label={copied ? $t('Link copied') : $t('Invite via link')} onclick={share} />

@@ -6,5 +6,5 @@ import { requireUser } from '$lib/server/requireUser';
 export const load: PageServerLoad = async ({ locals, url }) => {
 	const user = requireUser(locals.user, url);
 
-	return { chats: await loadMyChats(user.uid) };
+	return { chats: await loadMyChats(user.uid), uid: user.uid };
 };
