@@ -20,8 +20,11 @@
 	const NEAR_BOTTOM_PX = 160;
 	const HIGHLIGHT_MS = 1600;
 	const MAX_NAMES_IN_SUBTITLE = 4;
+	const READ_STATE_POLL_MS = 15_000;
 
 	let live = $state<Statement[] | null>(null);
+	// Fresher than `data.readByAllUpTo` once polled; reset when the page data changes.
+	let polledReadUpTo = $state<number | null>(null);
 	let pending = $state<Statement[]>([]);
 	let replyTo = $state<Statement | null>(null);
 	let text = $state('');
@@ -46,6 +49,16 @@
 	const loadedUpTo = $derived(data.messages[data.messages.length - 1]?.createdAt ?? 0);
 	const rows = $derived(layoutConversation(messages, data.uid, data.myLastRead, loadedUpTo));
 	const unread = $derived(countUnread(messages, data.uid, data.myLastRead, loadedUpTo));
+	const readUpTo = $derived(Math.max(data.readByAllUpTo ?? 0, polledReadUpTo ?? 0) || null);
+	// My newest confirmed message that nobody has finished reading yet.
+	const awaitingRead = $derived.by(() => {
+		for (let i = messages.length - 1; i >= 0; i--) {
+			const m = messages[i];
+			if (m.creatorId === data.uid && !pendingIds.has(m.statementId)) return m.createdAt > (readUpTo ?? 0);
+		}
+
+		return false;
+	});
 	const authorOf = $derived(new Map(messages.map((m) => [m.statementId, m.creatorId])));
 	const subtitle = $derived.by(() => {
 		if (!data.canRead) return data.community.statement;
@@ -124,6 +137,27 @@
 			stop();
 			clearTimeout(seenTimer);
 		};
+	});
+
+	// Others reading my message changes no message, so the live listener cannot
+	// see it: ask the server now and then, only while a tick is still "Sent".
+	$effect(() => {
+		const id = groupId;
+		polledReadUpTo = null;
+		if (!readable) return;
+		const timer = setInterval(async () => {
+			if (!awaitingRead || document.visibilityState !== 'visible') return;
+			try {
+				const res = await fetch(`/g/${id}/read-state`);
+				if (!res.ok) return;
+				const body: { readByAllUpTo: number | null } = await res.json();
+				if (id === groupId) polledReadUpTo = body.readByAllUpTo;
+			} catch {
+				// Offline or a hiccup: the next tick tries again.
+			}
+		}, READ_STATE_POLL_MS);
+
+		return () => clearInterval(timer);
 	});
 
 	function startReply(message: Statement) {
@@ -224,7 +258,7 @@
 						showSender
 						ticks={pendingIds.has(row.message.statementId)
 							? 'pending'
-							: ticksFor(row.message, data.readByAllUpTo)}
+							: ticksFor(row.message, readUpTo)}
 						quotedSenderId={row.message.replyTo ? authorOf.get(row.message.replyTo.statementId) : undefined}
 						onReply={data.canPost && !pendingIds.has(row.message.statementId) ? startReply : undefined}
 						onQuoteClick={jumpTo}

@@ -4,6 +4,7 @@
 	import { listTime } from '$lib/groups/dates';
 	import GroupIcon from '$lib/components/groups/GroupIcon.svelte';
 	import UnreadBadge from '$lib/components/groups/UnreadBadge.svelte';
+	import NotificationBell from '$lib/components/notifications/NotificationBell.svelte';
 	import AppBar from '$lib/components/messenger/AppBar.svelte';
 	import BottomTabs from '$lib/components/messenger/BottomTabs.svelte';
 	import Fab from '$lib/components/messenger/Fab.svelte';
@@ -45,6 +46,7 @@
 
 <AppBar title={$t('Chats')}>
 	{#snippet actions()}
+		<NotificationBell />
 		<button class="icon-btn" onclick={toggleSearch} aria-label={$t('Search')} aria-expanded={searching}>
 			<Icon name={searching ? 'close' : 'search'} />
 		</button>
