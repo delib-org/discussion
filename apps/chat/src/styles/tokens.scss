@@ -1,0 +1,157 @@
+// Design tokens for the dialectical chat app.
+// Look & feel modeled on Facebook's comment threads: flat cards, gray rounded
+// bubbles, FB-blue accent, system font stack. Dark is the default (FB dark
+// mode palette); OS light preference maps to the FB light palette.
+
+:root {
+	// Surfaces (FB dark mode)
+	--bg-color: #18191a;
+	--bg-gradient: none;
+	--bg-page: #18191a;
+	--bg-card: #242526;
+	--bg-muted: #3a3b3c;
+
+	// "Glass" — kept as the card surface tokens; flat in the FB look.
+	--glass-bg: #242526;
+	--glass-border: rgba(255, 255, 255, 0.05);
+	--glass-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+	--glass-blur: 0px;
+
+	// Borders
+	--border: rgba(255, 255, 255, 0.1);
+	--border-strong: rgba(255, 255, 255, 0.2);
+
+	// Text
+	--text-body: #e4e6eb;
+	--text-primary: #e4e6eb;
+	--text-muted: #b0b3b8;
+	--text-secondary: #b0b3b8;
+	--text-inverse: #ffffff;
+
+	// Brand / accent (FB blue; links lighten in dark mode)
+	--accent: #4599ff;
+	--accent-dark: #2374e1;
+	--accent-2: #4599ff;
+	--accent-gradient: linear-gradient(135deg, #2374e1 0%, #2374e1 100%);
+
+	// Chat bubbles (FB comment gray)
+	--bubble-me: #263951;
+	--bubble-other: #3a3b3c;
+	--system-msg: #3a3b3c;
+	--thread-line: #3e4042;
+	--eval-bg: #3a3b3c;
+	--eval-btn: #4e4f50;
+	--inset: transparent;
+	--header-tint: transparent;
+
+	// Dialectic polarity
+	--strengthen: #4ade80;
+	--strengthen-soft: rgba(34, 197, 94, 0.15);
+	--strengthen-border: rgba(34, 197, 94, 0.55);
+	--critique: #f472b6;
+	--critique-soft: rgba(219, 39, 119, 0.15);
+	--critique-border: rgba(219, 39, 119, 0.55);
+
+	// Statement-type identity (mirrors main app: option = wheat, question = blue,
+	// selected option = green)
+	--option: #f5deb3;
+	--option-soft: rgba(245, 222, 179, 0.12);
+	--option-border: rgba(245, 222, 179, 0.45);
+	--question: #38bdf8;
+	--question-soft: rgba(56, 189, 248, 0.1);
+	--question-border: rgba(56, 189, 248, 0.45);
+	--selected: #57c6b2;
+	--selected-soft: rgba(87, 198, 178, 0.15);
+	--selected-border: rgba(87, 198, 178, 0.5);
+
+	// Amber (AI revision)
+	--amber: #f59e0b;
+	--amber-dark: #d97706;
+	--amber-soft: rgba(245, 158, 11, 0.12);
+
+	// Corroboration bar
+	--c-low: #f472b6;
+	--c-mid: #f59e0b;
+	--c-high: #4ade80;
+
+	// Spacing (8-pt grid)
+	--space-xs: 4px;
+	--space-sm: 8px;
+	--space-md: 16px;
+	--space-lg: 24px;
+	--space-xl: 32px;
+
+	// Radii
+	--radius-sm: 8px;
+	--radius-md: 16px;
+	--radius-lg: 24px;
+	--radius-pill: 9999px;
+
+	--shadow-card: var(--glass-shadow);
+	--max-width: 880px;
+	// FB system font stack.
+	--font: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial,
+		sans-serif;
+	--ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+// Light theme: applied automatically when the OS prefers light AND the user
+// hasn't picked a theme, OR explicitly via the header's ☀️/🌙 toggle
+// (`data-theme="light"`). `data-theme="dark"` forces dark (the :root default).
+@mixin light-theme {
+	--bg-color: #f0f2f5;
+	--bg-gradient: none;
+	--bg-page: #f0f2f5;
+	--bg-card: #ffffff;
+	--bg-muted: #f0f2f5;
+	--glass-bg: #ffffff;
+	--glass-border: rgba(0, 0, 0, 0.06);
+	--glass-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+	--border: rgba(0, 0, 0, 0.1);
+	--border-strong: rgba(0, 0, 0, 0.2);
+	--text-body: #050505;
+	--text-primary: #050505;
+	--text-muted: #65676b;
+	--text-secondary: #65676b;
+	--accent: #0866ff;
+	--accent-dark: #0653cc;
+	--accent-2: #0866ff;
+	--accent-gradient: linear-gradient(135deg, #0866ff 0%, #0866ff 100%);
+	--bubble-me: #e7f3ff;
+	--bubble-other: #f0f2f5;
+	--system-msg: #f0f2f5;
+	--thread-line: #ced0d4;
+	--eval-bg: #f0f2f5;
+	--eval-btn: #e4e6e9;
+	--inset: transparent;
+	--header-tint: transparent;
+	--strengthen: #166534;
+	--strengthen-soft: #dcfce7;
+	--strengthen-border: #86efac;
+	--critique: #9d174d;
+	--critique-soft: #fce7f3;
+	--critique-border: #f9a8d4;
+	--option: #a8824a;
+	--option-soft: rgba(168, 130, 74, 0.1);
+	--option-border: rgba(168, 130, 74, 0.4);
+	--question: #0284c7;
+	--question-soft: rgba(2, 132, 199, 0.08);
+	--question-border: rgba(2, 132, 199, 0.4);
+	--selected: #2f9e8c;
+	--selected-soft: rgba(47, 158, 140, 0.12);
+	--selected-border: rgba(47, 158, 140, 0.45);
+	--c-low: #db2777;
+	--c-mid: #d97706;
+	--c-high: #16a34a;
+}
+
+:root[data-theme='light'] {
+	@include light-theme;
+}
+
+@media (prefers-color-scheme: light) {
+	:root:not([data-theme]) {
+		@include light-theme;
+	}
+}
+
