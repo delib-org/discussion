@@ -17,7 +17,7 @@
 		height: 1.4rem;
 		padding: 0 0.4rem;
 		border-radius: var(--radius-pill);
-		background: var(--strengthen);
+		background: var(--chat-unread);
 		color: var(--text-inverse);
 		font-size: 0.75rem;
 		font-weight: 700;

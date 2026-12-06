@@ -131,3 +131,45 @@ export function lastActivityOf(s: Pick<Statement, 'lastChildUpdate' | 'createdAt
 export function subscriptionIdOf(uid: string, statementId: string): string {
 	return `${uid}--${statementId}`;
 }
+
+/** What the UI shows about one member of a group or community. */
+export interface MemberSummary {
+	uid: string;
+	displayName: string;
+	photoURL: string | null;
+	role: Role;
+	/** When this person last opened the group (ms), or 0. */
+	lastRead: number;
+}
+
+export function toMemberSummary(sub: StatementSubscription): MemberSummary {
+	return {
+		uid: sub.userId,
+		displayName: sub.user?.displayName ?? 'Member',
+		photoURL: sub.user?.photoURL ?? null,
+		role: sub.role,
+		lastRead: sub.lastReadTimestamp ?? sub.createdAt ?? 0,
+	};
+}
+
+/**
+ * Every other active member has opened the group at or after this time, so
+ * my messages up to it are read by all (two ticks). Null when I'm alone.
+ */
+export function readByAllUpTo(members: MemberSummary[], myUid: string): number | null {
+	const others = members.filter((m) => m.uid !== myUid && isActiveRole(m.role));
+	if (others.length === 0) return null;
+
+	return Math.min(...others.map((m) => m.lastRead));
+}
+
+/** Admins first, then by name; the viewer first of all. */
+export function sortMembers(members: MemberSummary[], myUid: string): MemberSummary[] {
+	return [...members].sort((a, b) => {
+		if (a.uid === myUid) return -1;
+		if (b.uid === myUid) return 1;
+		if (isAdminRole(a.role) !== isAdminRole(b.role)) return isAdminRole(a.role) ? -1 : 1;
+
+		return a.displayName.localeCompare(b.displayName);
+	});
+}

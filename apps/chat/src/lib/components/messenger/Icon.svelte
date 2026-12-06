@@ -1,0 +1,60 @@
+<script lang="ts" module>
+	/** Simple line icons drawn for this app (24×24, stroke = currentColor). */
+	const PATHS = {
+		back: 'M15 5l-7 7 7 7',
+		search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4',
+		plus: 'M12 5v14M5 12h14',
+		send: 'M3.5 20.5l18-8.5-18-8.5v6.6l11 1.9-11 1.9v6.6z',
+		check: 'M5 12.5l4.5 4.5L19 7.5',
+		checks: 'M2 12.5l4.5 4.5L16 7.5M9.5 15.5L11 17l9.5-9.5',
+		clock: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5l3 1.5',
+		reply: 'M10 8L5 12.5 10 17M5.5 12.5H14a5 5 0 0 1 5 5V19',
+		chats: 'M4 5h16v11H9l-5 4V5z',
+		community: 'M8.5 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM15.5 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 19c0-3 2.5-5 5.5-5s5.5 2 5.5 5M13 14.3c.8-.2 1.6-.3 2.5-.3 3 0 5.5 2 5.5 5',
+		close: 'M6 6l12 12M18 6L6 18',
+		link: 'M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1',
+		exit: 'M14 5h4a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-4M10 16l-4-4 4-4M6 12h10',
+		megaphone: 'M4 10v4h3l7 4V6L7 10H4zM17 9.5a3.5 3.5 0 0 1 0 5',
+		chevron: 'M9 5l7 7-7 7',
+	} as const;
+
+	export type IconName = keyof typeof PATHS;
+</script>
+
+<script lang="ts">
+	let {
+		name,
+		size = 24,
+		label,
+		flipInRtl = false,
+		filled = false,
+	}: { name: IconName; size?: number; label?: string; flipInRtl?: boolean; filled?: boolean } = $props();
+</script>
+
+<svg
+	class="icon"
+	class:icon--flip={flipInRtl}
+	width={size}
+	height={size}
+	viewBox="0 0 24 24"
+	fill={filled ? 'currentColor' : 'none'}
+	stroke="currentColor"
+	stroke-width="1.9"
+	stroke-linecap="round"
+	stroke-linejoin="round"
+	role={label ? 'img' : undefined}
+	aria-label={label}
+	aria-hidden={label ? undefined : 'true'}
+>
+	<path d={PATHS[name]} />
+</svg>
+
+<style>
+	.icon {
+		flex: none;
+		display: block;
+	}
+	:global([dir='rtl']) .icon--flip {
+		transform: scaleX(-1);
+	}
+</style>

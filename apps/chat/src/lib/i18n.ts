@@ -26,6 +26,8 @@ import {
 	translateWithParams,
 } from '@freedi/shared-i18n';
 
+import { localDictionaries } from './i18n-local';
+
 export type Lang = LanguagesEnum;
 
 export { LanguagesEnum, LANGUAGE_NAMES, getDirection, isRTL } from '@freedi/shared-i18n';
@@ -36,7 +38,18 @@ export const LANGS: LanguagesEnum[] = Object.values(LanguagesEnum);
 const STORAGE_KEY = 'chat.lang';
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 365; // 1 year
 
-const dictOf = (l: LanguagesEnum) => languages[l] ?? languages[LanguagesEnum.en];
+const merged = new Map<LanguagesEnum, Record<string, string>>();
+
+/** Shared dictionary for the language, with this app's own strings laid over it. */
+function dictOf(l: LanguagesEnum): Record<string, string> {
+	let dict = merged.get(l);
+	if (!dict) {
+		dict = { ...(languages[l] ?? languages[LanguagesEnum.en]), ...(localDictionaries[l] ?? {}) };
+		merged.set(l, dict);
+	}
+
+	return dict;
+}
 
 /** Current language. Reactive; drives `t`/`tp` and the `<html dir>` toggle. */
 export const lang = writable<LanguagesEnum>(DEFAULT_LANGUAGE);

@@ -19,7 +19,10 @@ export function subscribeToGroupMessages(
 
 	(async () => {
 		try {
-			const { db } = await firestoreAuthed();
+			const { db, auth } = await firestoreAuthed();
+			// Wait for the persisted sign-in; a listener opened before it is refused by the rules.
+			await auth.authStateReady();
+			if (cancelled) return;
 			const { collection, query, where, orderBy, limit, onSnapshot } = await import('firebase/firestore');
 			const q = query(
 				collection(db, Collections.statements),

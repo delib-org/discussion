@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Access, Role, StatementType } from '@freedi/shared-types';
+import type { StatementSubscription } from '@freedi/shared-types';
 import {
 	JoinPolicy,
 	accessFor,
@@ -15,7 +16,11 @@ import {
 	isMessage,
 	lastActivityOf,
 	policyOf,
+	readByAllUpTo,
 	roleOnJoin,
+	sortMembers,
+	toMemberSummary,
+	type MemberSummary,
 	subscriptionIdOf,
 	unreadCount,
 } from '../model';
@@ -122,5 +127,50 @@ describe('counters', () => {
 
 	it('subscription id is uid--statementId', () => {
 		expect(subscriptionIdOf('u', 's')).toBe('u--s');
+	});
+});
+
+describe('members', () => {
+	const member = (uid: string, role: Role, lastRead: number, displayName = uid): MemberSummary => ({
+		uid,
+		role,
+		lastRead,
+		displayName,
+		photoURL: null,
+	});
+
+	it('summarises a subscription', () => {
+		const summary = toMemberSummary({
+			userId: 'u1',
+			role: Role.admin,
+			user: { uid: 'u1', displayName: 'Dana', photoURL: 'p.png' },
+			lastReadTimestamp: 50,
+			createdAt: 10,
+		} as StatementSubscription);
+		expect(summary).toEqual({ uid: 'u1', displayName: 'Dana', photoURL: 'p.png', role: Role.admin, lastRead: 50 });
+	});
+
+	it('falls back to the join time when the group was never opened', () => {
+		const summary = toMemberSummary({ userId: 'u1', role: Role.member, createdAt: 10 } as StatementSubscription);
+		expect(summary.lastRead).toBe(10);
+		expect(summary.displayName).toBe('Member');
+	});
+
+	it('read-by-all is the slowest other active member', () => {
+		const members = [member('me', Role.admin, 999), member('a', Role.member, 30), member('b', Role.member, 20)];
+		expect(readByAllUpTo(members, 'me')).toBe(20);
+	});
+
+	it('ignores waiting members and is null when alone', () => {
+		expect(readByAllUpTo([member('me', Role.admin, 5), member('w', Role.waiting, 1)], 'me')).toBeNull();
+		expect(readByAllUpTo([member('me', Role.admin, 5)], 'me')).toBeNull();
+	});
+
+	it('sorts me first, then admins, then by name', () => {
+		const sorted = sortMembers(
+			[member('z', Role.member, 0, 'Zed'), member('me', Role.member, 0, 'Me'), member('b', Role.member, 0, 'Bea'), member('a', Role.admin, 0, 'Yael')],
+			'me',
+		);
+		expect(sorted.map((m) => m.uid)).toEqual(['me', 'a', 'b', 'z']);
 	});
 });

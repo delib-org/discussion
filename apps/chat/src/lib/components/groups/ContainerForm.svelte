@@ -88,7 +88,7 @@
 		padding: var(--space-sm) var(--space-lg);
 		border: none;
 		border-radius: var(--radius-pill);
-		background: var(--accent-gradient);
+		background: var(--chat-unread);
 		color: var(--text-inverse);
 		font: inherit;
 		font-weight: 600;
