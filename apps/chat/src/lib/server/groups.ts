@@ -256,6 +256,32 @@ async function membersOf(statementId: string): Promise<{ active: MemberSummary[]
 	};
 }
 
+/** The caller's roles around a group, and whether they may read it. */
+async function readAccessOf(
+	group: Statement,
+	communityId: string,
+	uid: string,
+): Promise<{ role: Role | null; communityRole: Role | null; readable: boolean }> {
+	const scopeId = group.accessScope && group.accessScope !== 'open' ? group.accessScope : null;
+	const roles = await rolesOf(uid, [group.statementId, communityId, ...(scopeId ? [scopeId] : [])]);
+	const role = roles.get(group.statementId) ?? null;
+	const communityRole = roles.get(communityId) ?? null;
+	const roleAtScope = scopeId ? (roles.get(scopeId) ?? null) : role;
+
+	return { role, communityRole, readable: canRead(group, roleAtScope, communityRole) };
+}
+
+/** How far every other member has read, for the ticks of an open conversation. */
+export async function loadReadByAllUpTo(id: string, uid: string): Promise<number | null> {
+	const group = await getStatement(id);
+	if (!group || !isGroup(group) || group.hide) throw error(404, 'Group not found');
+	const { readable } = await readAccessOf(group, group.parentId, uid);
+	if (!readable) throw error(403, 'Not allowed');
+	const { active } = await membersOf(id);
+
+	return readByAllUpTo(active, uid);
+}
+
 /** Screen 4 — one group and its latest messages, oldest first. */
 export async function loadGroup(id: string, uid: string): Promise<GroupLoad> {
 	const group = await getStatement(id);
@@ -264,12 +290,7 @@ export async function loadGroup(id: string, uid: string): Promise<GroupLoad> {
 	const community = await getStatement(group.parentId);
 	if (!community) throw error(404, 'Community not found');
 
-	const scopeId = group.accessScope && group.accessScope !== 'open' ? group.accessScope : null;
-	const roles = await rolesOf(uid, [id, community.statementId, ...(scopeId ? [scopeId] : [])]);
-	const role = roles.get(id) ?? null;
-	const communityRole = roles.get(community.statementId) ?? null;
-	const roleAtScope = scopeId ? (roles.get(scopeId) ?? null) : role;
-	const readable = canRead(group, roleAtScope, communityRole);
+	const { role, communityRole, readable } = await readAccessOf(group, community.statementId, uid);
 	const isAdmin = isAdminRole(role) || isAdminRole(communityRole);
 
 	const base = {

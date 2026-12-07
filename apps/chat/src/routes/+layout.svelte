@@ -6,6 +6,7 @@
 	import { initLang, lang, setLanguage, t } from '$lib/i18n';
 	import { signOutEverywhere } from '$lib/firebaseClient';
 	import NotificationBell from '$lib/components/notifications/NotificationBell.svelte';
+	import NotificationListener from '$lib/components/notifications/NotificationListener.svelte';
 	import ToastOverlay from '$lib/components/notifications/ToastOverlay.svelte';
 	import LanguageMenu from '$lib/components/LanguageMenu.svelte';
 	import { initInstallCapture } from '$lib/installPrompt';
@@ -71,6 +72,10 @@
 	}
 </script>
 
+{#if data.user}
+	{#key data.user.uid}<NotificationListener uid={data.user.uid} />{/key}
+{/if}
+
 {#if !inMessenger}
 <header class="topbar">
 	<div class="topbar__inner">
@@ -92,7 +97,7 @@
 				aria-label={$t('Toggle light or dark theme')}
 			>{theme === 'dark' ? '☀️' : '🌙'}</button>
 			{#if data.user}
-				<NotificationBell uid={data.user.uid} />
+				<NotificationBell />
 				<a class="topbar__user" href={`/u/${data.user.uid}`} title={$t('Your profile')}>
 					{#if data.user.photoURL}
 						<img class="topbar__avatar" src={data.user.photoURL} alt="" />
