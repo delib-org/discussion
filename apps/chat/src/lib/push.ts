@@ -10,6 +10,7 @@
  */
 import type { FirebaseApp } from 'firebase/app';
 import type { Messaging, MessagePayload } from 'firebase/messaging';
+import { getClientPlatform, getNativePushToken, isNativeApp } from '$lib/native';
 
 /** Public Firebase config (same values as firebaseClient, mirrored for the SW query string). */
 const firebaseConfig = {
@@ -49,6 +50,8 @@ export function isStandalone(): boolean {
 /** Whether this browser/context can receive web push at all. */
 export function getPushSupport(): PushSupport {
 	if (typeof window === 'undefined') return { supported: false, reason: 'ssr' };
+	// The native app shell has real push (FCM/APNs), no service worker needed.
+	if (isNativeApp()) return { supported: true };
 	if (!('serviceWorker' in navigator)) return { supported: false, reason: 'no-service-worker' };
 	if (!('Notification' in window)) return { supported: false, reason: 'no-notification-api' };
 	if (!('PushManager' in window)) return { supported: false, reason: 'no-push-manager' };
@@ -61,6 +64,8 @@ export function getPushSupport(): PushSupport {
 
 /** Current notification permission, or 'unsupported'. */
 export function getPermission(): NotificationPermission | 'unsupported' {
+	// In the native shell the OS owns the permission; ensurePushToken asks for it.
+	if (isNativeApp()) return 'default';
 	if (!('Notification' in window)) return 'unsupported';
 
 	return Notification.permission;
@@ -115,6 +120,12 @@ export type TokenResult = { ok: true; token: string } | { ok: false; reason: str
  * token to the server (`/api/push`).
  */
 export async function ensurePushToken(): Promise<TokenResult> {
+	if (isNativeApp()) {
+		const native = await getNativePushToken();
+
+		return native.ok ? { ok: true, token: native.token } : native;
+	}
+
 	const support = getPushSupport();
 	if (!support.supported) return { ok: false, reason: support.reason };
 
@@ -149,7 +160,8 @@ async function postPush(body: Record<string, unknown>): Promise<ApiResult> {
 		const res = await fetch('/api/push', {
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify(body),
+			// The platform tells the server whether this is a browser or app token.
+			body: JSON.stringify({ ...body, platform: getClientPlatform() }),
 		});
 		const data = await res.json().catch(() => ({}));
 		if (!res.ok) {
@@ -176,6 +188,16 @@ export async function enablePush(): Promise<EnablePushResult> {
 	if (!result.ok) return { ok: false, reason: result.reason };
 
 	return { ok: true };
+}
+
+/**
+ * Register an already-minted token (no permission prompt). Used by the native
+ * shell when FCM rotates the token or the app starts with permission granted.
+ */
+export async function registerPushToken(token: string): Promise<EnablePushResult> {
+	const result = await postPush({ action: 'register', token });
+
+	return result.ok ? { ok: true } : { ok: false, reason: result.reason };
 }
 
 export type FollowResult = { ok: true; following: boolean } | { ok: false; reason: string };
@@ -266,6 +288,8 @@ export async function getFollowStatus(statementId: string): Promise<boolean> {
 export async function onForegroundMessage(
 	handler: (payload: MessagePayload) => void,
 ): Promise<() => void> {
+	// The native shell shows foreground pushes as system banners itself.
+	if (isNativeApp()) return () => {};
 	if (getPermission() !== 'granted') return () => {};
 
 	try {

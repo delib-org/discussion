@@ -18,6 +18,8 @@
 	import CorrectnessRating from './CorrectnessRating.svelte';
 	import Composer from './Composer.svelte';
 	import AiSummaryPanel from './AiSummaryPanel.svelte';
+	import MessageMenu from './MessageMenu.svelte';
+	import { blockedUsers } from '$lib/stores/moderation';
 	import { generateSummary, acceptRevision, type SummaryResult } from '$lib/aiSummary';
 	import { t, tp } from '$lib/i18n';
 
@@ -197,6 +199,9 @@
 					</div>
 				{/if}
 
+				{#if $blockedUsers.has(s.creatorId)}
+					<p class="node__text node__text--blocked">{$t('Message from a user you blocked')}</p>
+				{:else}
 				<p class="node__text">
 					{#each textSegments as segment, i (i)}
 						{#if segment.type === 'link'}
@@ -208,6 +213,7 @@
 						{/if}
 					{/each}
 				</p>
+				{/if}
 
 				<!-- Evaluation indicators live inside the bubble, under the claim text. -->
 				{#if isEvidence}
@@ -264,6 +270,9 @@
 					>
 						✨ {aiBusy ? $t('Summarizing…') : aiOpen ? $t('Hide Summary') : $t('AI Summary')}
 					</button>
+				{/if}
+				{#if signedIn && currentUid && s.creatorId !== currentUid}
+					<MessageMenu statementId={s.statementId} authorId={s.creatorId} authorName={s.creator?.displayName} />
 				{/if}
 			</div>
 
@@ -652,5 +661,9 @@
 			// Comfortable touch target (≈44px tall hit area via padding).
 			padding: var(--space-xs) 2px;
 		}
+	}
+	.node__text--blocked {
+		font-style: italic;
+		color: var(--text-muted);
 	}
 </style>

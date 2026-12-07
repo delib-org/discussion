@@ -18,6 +18,7 @@ import {
 	getFollowStatus,
 	setQuestionFrequency,
 	getSubscriptionState,
+	isPushPlatform,
 	type SubscriptionState,
 } from '$lib/server/pushActions';
 
@@ -27,7 +28,13 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	const user = locals.user;
 	if (!user) return json({ error: 'Not authenticated' }, { status: 401 });
 
-	let body: { action?: string; statementId?: string; token?: string; state?: string };
+	let body: {
+		action?: string;
+		statementId?: string;
+		token?: string;
+		state?: string;
+		platform?: string;
+	};
 	try {
 		body = await request.json();
 	} catch {
@@ -35,6 +42,8 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	}
 
 	const { action, statementId, token, state } = body;
+	// Native app shell tokens say 'ios' / 'android'; anything else is a browser.
+	const platform = isPushPlatform(body.platform) ? body.platform : 'web';
 
 	// setFrequency is the only action that may run without a token (e.g. daily/mute).
 	if (action !== 'setFrequency' && !token) {
@@ -44,13 +53,13 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	try {
 		switch (action) {
 			case 'register': {
-				await registerToken(user, token as string);
+				await registerToken(user, token as string, platform);
 
 				return json({ success: true });
 			}
 			case 'follow': {
 				if (!statementId) return json({ error: 'Missing statementId' }, { status: 400 });
-				await followQuestion(user, statementId, token as string);
+				await followQuestion(user, statementId, token as string, platform);
 
 				return json({ success: true, following: true });
 			}
@@ -65,7 +74,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 				if (!state || !VALID_STATES.includes(state as SubscriptionState)) {
 					return json({ error: 'Invalid state' }, { status: 400 });
 				}
-				await setQuestionFrequency(user, statementId, state as SubscriptionState, token);
+				await setQuestionFrequency(user, statementId, state as SubscriptionState, token, platform);
 
 				return json({ success: true, state });
 			}

@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { auth } from '$lib/firebaseClient';
+	import { signInWithGoogle } from '$lib/native';
 	import { safeRedirectPath } from '$lib/safeRedirect';
 	import { t } from '$lib/i18n';
 
@@ -18,8 +19,8 @@
 		errorMsg = '';
 		try {
 			const a = await auth();
-			const { GoogleAuthProvider, signInWithPopup } = await import('firebase/auth');
-			const cred = await signInWithPopup(a, new GoogleAuthProvider());
+			// Popup in browsers, the native Google sheet inside the app shell.
+			const cred = await signInWithGoogle(a);
 			const idToken = await cred.user.getIdToken();
 
 			const res = await fetch('/api/session', {
@@ -53,6 +54,12 @@
 		<p class="signin__error">{errorMsg}</p>
 	{/if}
 	<a class="muted signin__skip" href={redirectTo}>{$t('Back without signing in')}</a>
+	<p class="muted signin__legal">
+		{$t('By continuing you agree to the')}
+		<a href="/terms">{$t('Terms of use')}</a>
+		·
+		<a href="/privacy">{$t('Privacy policy')}</a>
+	</p>
 </main>
 
 <style lang="scss">
@@ -77,6 +84,10 @@
 		&__error {
 			color: var(--critique);
 			margin-top: var(--space-md);
+		}
+		&__legal {
+			margin-top: var(--space-md);
+			font-size: 0.8rem;
 		}
 		&__skip {
 			display: block;

@@ -16,6 +16,7 @@
 		exit: 'M14 5h4a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-4M10 16l-4-4 4-4M6 12h10',
 		megaphone: 'M4 10v4h3l7 4V6L7 10H4zM17 9.5a3.5 3.5 0 0 1 0 5',
 		chevron: 'M9 5l7 7-7 7',
+		more: 'M5 12h.01M12 12h.01M19 12h.01',
 	} as const;
 
 	export type IconName = keyof typeof PATHS;

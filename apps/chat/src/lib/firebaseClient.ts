@@ -177,6 +177,8 @@ export async function currentUser(): Promise<{ uid: string } | null> {
 
 /** Sign out of both the client Auth SDK and the server session cookie. */
 export async function signOutEverywhere(): Promise<void> {
+	const { signOutNative } = await import('$lib/native');
+	await signOutNative();
 	const a = await auth();
 	await a.signOut().catch(() => {
 		/* ignore */

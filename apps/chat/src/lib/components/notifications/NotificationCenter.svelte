@@ -11,6 +11,7 @@
 	import { markAllNotificationsRead, markNotificationsRead } from '$lib/notifications';
 	import { enablePush, getPermission, getPushSupport, onForegroundMessage } from '$lib/push';
 	import { pushToast } from '$lib/stores/notifications';
+	import { hasNativePushPermission, isNativeApp } from '$lib/native';
 	import type { NotificationType } from '@freedi/shared-types';
 	import NotificationCard from './NotificationCard.svelte';
 	import PermissionPrimer from './PermissionPrimer.svelte';
@@ -28,6 +29,14 @@
 		const support = getPushSupport();
 		if (!support.supported) {
 			pushState = support.reason === 'ios-needs-install' ? 'needs-install' : 'unsupported';
+
+			return;
+		}
+		if (isNativeApp()) {
+			// The OS owns the permission in the app; ask the plugin.
+			void hasNativePushPermission().then((granted) => {
+				if (granted) pushState = 'granted';
+			});
 
 			return;
 		}
