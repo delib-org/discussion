@@ -48,5 +48,10 @@
   "Requested": "تم إرسال الطلب",
   "Reply": "رد",
   "Send": "إرسال",
-  "{{count}} members": "{{count}} أعضاء"
+  "{{count}} members": "{{count}} أعضاء",
+  "This group is part of a community. To join it, first join the community": "هذه المجموعة جزء من مجتمع. للانضمام إليها، انضم أولاً إلى المجتمع",
+  "Join community and group": "الانضمام إلى المجتمع والمجموعة",
+  "Ask to join the community": "طلب الانضمام إلى المجتمع",
+  "Not now": "ليس الآن",
+  "Your request to join the community is waiting for an admin.": "طلبك للانضمام إلى المجتمع بانتظار موافقة المشرف."
 }

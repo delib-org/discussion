@@ -48,5 +48,10 @@
   "Requested": "Aangevraagd",
   "Reply": "Beantwoorden",
   "Send": "Versturen",
-  "{{count}} members": "{{count}} leden"
+  "{{count}} members": "{{count}} leden",
+  "This group is part of a community. To join it, first join the community": "Deze groep hoort bij een community. Word eerst lid van de community om lid te worden",
+  "Join community and group": "Lid worden van community en groep",
+  "Ask to join the community": "Vragen om lid te worden van de community",
+  "Not now": "Niet nu",
+  "Your request to join the community is waiting for an admin.": "Je verzoek om lid te worden van de community wacht op een beheerder."
 }

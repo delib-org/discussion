@@ -8,6 +8,7 @@
 	import { countUnread, layoutConversation, ticksFor } from '$lib/groups/conversation';
 	import { subscribeToGroupMessages } from '$lib/groups/realtimeGroup';
 	import GroupIcon from '$lib/components/groups/GroupIcon.svelte';
+	import JoinGroup from '$lib/components/groups/JoinGroup.svelte';
 	import JoinRequests from '$lib/components/groups/JoinRequests.svelte';
 	import AppBar from '$lib/components/messenger/AppBar.svelte';
 	import Composer from '$lib/components/messenger/Composer.svelte';
@@ -197,11 +198,12 @@
 				<p>{$t('Your request to join is waiting for an admin.')}</p>
 			{:else}
 				<p>{$t('Only members can read this group.')}</p>
-				<form method="POST" action="?/join" use:enhance>
-					<button class="conversation__primary">
-						{data.policy === 'approval' ? $t('Ask to join') : $t('Join group')}
-					</button>
-				</form>
+				<JoinGroup
+					policy={data.policy}
+					communityName={data.community.statement}
+					communityPolicy={data.communityPolicy}
+					communityRole={data.communityRole}
+				/>
 			{/if}
 		</section>
 	{:else}
@@ -272,9 +274,14 @@
 		{:else if data.isAnnouncements}
 			<p class="conversation__note">{$t('Only admins can send messages')}</p>
 		{:else if !isMember}
-			<form method="POST" action="?/join" use:enhance class="conversation__note">
-				<button class="conversation__primary">{$t('Join group')}</button>
-			</form>
+			<div class="conversation__note">
+				<JoinGroup
+					policy={data.policy}
+					communityName={data.community.statement}
+					communityPolicy={data.communityPolicy}
+					communityRole={data.communityRole}
+				/>
+			</div>
 		{/if}
 	</footer>
 {/if}
@@ -342,16 +349,6 @@
 			margin: var(--space-sm) 0 0;
 			color: var(--text-primary);
 		}
-	}
-	.conversation__primary {
-		font: inherit;
-		font-weight: 600;
-		padding: var(--space-sm) var(--space-lg);
-		border: none;
-		border-radius: var(--radius-pill);
-		background: var(--chat-unread);
-		color: var(--text-inverse);
-		cursor: pointer;
 	}
 	.conversation__to-end {
 		position: sticky;

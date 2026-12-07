@@ -2,7 +2,7 @@
 import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { loadGroup } from '$lib/server/groups';
-import { markSeen, sendGroupMessage } from '$lib/server/groupWrites';
+import { joinWithCommunity, markSeen, sendGroupMessage } from '$lib/server/groupWrites';
 import { membershipActions } from '$lib/server/membershipActions';
 import { messageOf, statusOf } from '$lib/server/groupForms';
 import { requireUser } from '$lib/server/requireUser';
@@ -19,6 +19,15 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 
 export const actions: Actions = {
 	...membershipActions,
+	/** Join the community and this group in one step (asked first on the page). */
+	joinWithCommunity: async ({ locals, params, url }) => {
+		const user = requireUser(locals.user, url);
+		try {
+			return { joined: await joinWithCommunity(user, params.id) };
+		} catch (e) {
+			return fail(statusOf(e), { error: messageOf(e, 'Failed to join') });
+		}
+	},
 	send: async ({ request, locals, params, url }) => {
 		const user = requireUser(locals.user, url);
 		const form = await request.formData();

@@ -48,5 +48,10 @@
   "Requested": "Solicitado",
   "Reply": "Responder",
   "Send": "Enviar",
-  "{{count}} members": "{{count}} miembros"
+  "{{count}} members": "{{count}} miembros",
+  "This group is part of a community. To join it, first join the community": "Este grupo es parte de una comunidad. Para unirte, primero únete a la comunidad",
+  "Join community and group": "Unirme a la comunidad y al grupo",
+  "Ask to join the community": "Pedir unirme a la comunidad",
+  "Not now": "Ahora no",
+  "Your request to join the community is waiting for an admin.": "Tu solicitud para unirte a la comunidad espera a un administrador."
 }
