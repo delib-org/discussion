@@ -215,6 +215,21 @@ export async function join(user: SessionUser, statementId: string): Promise<Join
 }
 
 /**
+ * Join a group together with its community, for someone not in the community yet.
+ * If the community needs approval, only the community request is sent: the group
+ * can be joined once an admin lets them in.
+ */
+export async function joinWithCommunity(user: SessionUser, groupId: string): Promise<JoinResult> {
+	const group = await getStatement(groupId);
+	if (!group || group.hide || !isGroup(group)) throw error(404, 'Not found');
+
+	const communityResult = await join(user, group.parentId);
+	if (communityResult === 'requested') return 'requested';
+
+	return join(user, groupId);
+}
+
+/**
  * Leave a group (or a community, which also leaves all its groups).
  * A ban is kept: leaving must not erase it, or the banned person could rejoin.
  */

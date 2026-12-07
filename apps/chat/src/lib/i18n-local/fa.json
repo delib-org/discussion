@@ -48,5 +48,10 @@
   "Requested": "درخواست شد",
   "Reply": "پاسخ",
   "Send": "ارسال",
-  "{{count}} members": "{{count}} عضو"
+  "{{count}} members": "{{count}} عضو",
+  "This group is part of a community. To join it, first join the community": "این گروه بخشی از یک جامعه است. برای پیوستن به آن، ابتدا به جامعه بپیوندید",
+  "Join community and group": "پیوستن به جامعه و گروه",
+  "Ask to join the community": "درخواست پیوستن به جامعه",
+  "Not now": "الان نه",
+  "Your request to join the community is waiting for an admin.": "درخواست شما برای پیوستن به جامعه منتظر تأیید مدیر است."
 }

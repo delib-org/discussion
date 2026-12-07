@@ -48,5 +48,10 @@
   "Requested": "הבקשה נשלחה",
   "Reply": "תגובה",
   "Send": "שליחה",
-  "{{count}} members": "{{count}} חברים"
+  "{{count}} members": "{{count}} חברים",
+  "This group is part of a community. To join it, first join the community": "הקבוצה הזאת שייכת לקהילה. כדי להצטרף אליה, צריך קודם להצטרף לקהילה",
+  "Join community and group": "הצטרפות לקהילה ולקבוצה",
+  "Ask to join the community": "בקשה להצטרף לקהילה",
+  "Not now": "לא עכשיו",
+  "Your request to join the community is waiting for an admin.": "הבקשה שלך להצטרף לקהילה ממתינה לאישור מנהל."
 }

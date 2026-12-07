@@ -48,5 +48,10 @@
   "Requested": "Angefragt",
   "Reply": "Antworten",
   "Send": "Senden",
-  "{{count}} members": "{{count}} Mitglieder"
+  "{{count}} members": "{{count}} Mitglieder",
+  "This group is part of a community. To join it, first join the community": "Diese Gruppe gehört zu einer Community. Um ihr beizutreten, tritt zuerst der Community bei",
+  "Join community and group": "Community und Gruppe beitreten",
+  "Ask to join the community": "Beitritt zur Community anfragen",
+  "Not now": "Nicht jetzt",
+  "Your request to join the community is waiting for an admin.": "Deine Beitrittsanfrage für die Community wartet auf einen Admin."
 }

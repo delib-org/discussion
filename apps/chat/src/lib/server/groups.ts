@@ -229,6 +229,7 @@ export interface GroupLoad {
 	role: Role | null;
 	communityRole: Role | null;
 	policy: JoinPolicy;
+	communityPolicy: JoinPolicy;
 	canRead: boolean;
 	canPost: boolean;
 	isAdmin: boolean;
@@ -299,6 +300,7 @@ export async function loadGroup(id: string, uid: string): Promise<GroupLoad> {
 		role,
 		communityRole,
 		policy: policyOf(group),
+		communityPolicy: policyOf(community),
 		canRead: readable,
 		canPost: readable && canPost(group, role, communityRole),
 		isAdmin,
