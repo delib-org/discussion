@@ -54,6 +54,7 @@
 		<p class="signin__error">{errorMsg}</p>
 	{/if}
 	<a class="muted signin__skip" href={redirectTo}>{$t('Back without signing in')}</a>
+	<a class="muted signin__skip" href="/privacy">{$t('Privacy policy')}</a>
 </main>
 
 <style lang="scss">

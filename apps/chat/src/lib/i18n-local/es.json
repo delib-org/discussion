@@ -48,5 +48,15 @@
   "Requested": "Solicitado",
   "Reply": "Responder",
   "Send": "Enviar",
-  "{{count}} members": "{{count}} miembros"
+  "{{count}} members": "{{count}} miembros",
+  "Account & privacy": "Cuenta y privacidad",
+  "Signed in as": "Sesión iniciada como",
+  "Privacy policy": "Política de privacidad",
+  "Delete my account": "Eliminar mi cuenta",
+  "Your WizCol account is shared by all WizCol apps. Deleting it removes you from all of them and cannot be undone.": "Tu cuenta de WizCol se comparte entre todas las apps de WizCol. Eliminarla te quita de todas y no se puede deshacer.",
+  "Your profile, notifications and follows are deleted. Messages you wrote stay in the discussions as \"Deleted user\", without your name or photo.": "Se eliminan tu perfil, tus notificaciones y tus seguimientos. Los mensajes que escribiste quedan en las discusiones como \"Usuario eliminado\", sin tu nombre ni tu foto.",
+  "More about deleting your account": "Más sobre eliminar tu cuenta",
+  "I understand that this cannot be undone": "Entiendo que esto no se puede deshacer",
+  "Deleting…": "Eliminando…",
+  "We could not delete your account. Please try again.": "No pudimos eliminar tu cuenta. Inténtalo de nuevo."
 }

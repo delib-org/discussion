@@ -48,5 +48,15 @@
   "Requested": "Angefragt",
   "Reply": "Antworten",
   "Send": "Senden",
-  "{{count}} members": "{{count}} Mitglieder"
+  "{{count}} members": "{{count}} Mitglieder",
+  "Account & privacy": "Konto & Datenschutz",
+  "Signed in as": "Angemeldet als",
+  "Privacy policy": "Datenschutzerklärung",
+  "Delete my account": "Mein Konto löschen",
+  "Your WizCol account is shared by all WizCol apps. Deleting it removes you from all of them and cannot be undone.": "Dein WizCol-Konto wird von allen WizCol-Apps gemeinsam genutzt. Wenn du es löschst, wirst du aus allen entfernt. Das kann nicht rückgängig gemacht werden.",
+  "Your profile, notifications and follows are deleted. Messages you wrote stay in the discussions as \"Deleted user\", without your name or photo.": "Dein Profil, deine Benachrichtigungen und Abos werden gelöscht. Deine Nachrichten bleiben in den Diskussionen als „Gelöschter Nutzer“, ohne Name oder Foto.",
+  "More about deleting your account": "Mehr zum Löschen deines Kontos",
+  "I understand that this cannot be undone": "Ich verstehe, dass dies nicht rückgängig gemacht werden kann",
+  "Deleting…": "Wird gelöscht…",
+  "We could not delete your account. Please try again.": "Wir konnten dein Konto nicht löschen. Bitte versuche es erneut."
 }

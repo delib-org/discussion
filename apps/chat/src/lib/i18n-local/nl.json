@@ -48,5 +48,15 @@
   "Requested": "Aangevraagd",
   "Reply": "Beantwoorden",
   "Send": "Versturen",
-  "{{count}} members": "{{count}} leden"
+  "{{count}} members": "{{count}} leden",
+  "Account & privacy": "Account & privacy",
+  "Signed in as": "Ingelogd als",
+  "Privacy policy": "Privacybeleid",
+  "Delete my account": "Mijn account verwijderen",
+  "Your WizCol account is shared by all WizCol apps. Deleting it removes you from all of them and cannot be undone.": "Je WizCol-account wordt gedeeld door alle WizCol-apps. Verwijderen haalt je uit allemaal en kan niet ongedaan worden gemaakt.",
+  "Your profile, notifications and follows are deleted. Messages you wrote stay in the discussions as \"Deleted user\", without your name or photo.": "Je profiel, meldingen en volgacties worden verwijderd. Berichten die je schreef blijven in de discussies staan als \"Verwijderde gebruiker\", zonder je naam of foto.",
+  "More about deleting your account": "Meer over je account verwijderen",
+  "I understand that this cannot be undone": "Ik begrijp dat dit niet ongedaan kan worden gemaakt",
+  "Deleting…": "Verwijderen…",
+  "We could not delete your account. Please try again.": "We konden je account niet verwijderen. Probeer het opnieuw."
 }

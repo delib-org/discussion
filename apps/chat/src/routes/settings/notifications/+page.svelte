@@ -163,6 +163,7 @@
 			{saving ? $t('Saving…') : $t('Save')}
 		</button>
 	</footer>
+	<a class="settings__back" href="/settings/account">{$t('Account & privacy')} →</a>
 </main>
 
 <style lang="scss">

@@ -48,5 +48,15 @@
   "Requested": "درخواست شد",
   "Reply": "پاسخ",
   "Send": "ارسال",
-  "{{count}} members": "{{count}} عضو"
+  "{{count}} members": "{{count}} عضو",
+  "Account & privacy": "حساب و حریم خصوصی",
+  "Signed in as": "وارد شده با",
+  "Privacy policy": "سیاست حفظ حریم خصوصی",
+  "Delete my account": "حذف حساب من",
+  "Your WizCol account is shared by all WizCol apps. Deleting it removes you from all of them and cannot be undone.": "حساب WizCol بین همه برنامه‌های WizCol مشترک است. حذف آن شما را از همه آن‌ها حذف می‌کند و قابل بازگشت نیست.",
+  "Your profile, notifications and follows are deleted. Messages you wrote stay in the discussions as \"Deleted user\", without your name or photo.": "نمایه، اعلان‌ها و دنبال‌کردن‌های شما حذف می‌شوند. پیام‌هایی که نوشته‌اید با نام «کاربر حذف‌شده» و بدون نام و عکس شما در گفتگوها می‌مانند.",
+  "More about deleting your account": "درباره حذف حساب بیشتر بدانید",
+  "I understand that this cannot be undone": "می‌دانم که این کار قابل بازگشت نیست",
+  "Deleting…": "در حال حذف…",
+  "We could not delete your account. Please try again.": "نتوانستیم حساب شما را حذف کنیم. دوباره تلاش کنید."
 }
