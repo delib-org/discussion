@@ -52,6 +52,7 @@ vi.mock('../conversation', () => ({
 
 import {
 	followQuestion,
+	isPushPlatform,
 	registerToken,
 	setQuestionFrequency,
 	unfollowQuestion,
@@ -121,5 +122,32 @@ describe('pushActions: a token is delivered from pushNotifications only', () => 
 		await expect(followQuestion(USER as never, 'group-1', 'device-1')).rejects.toThrow();
 		await expect(setQuestionFrequency(USER as never, 'group-1', 'daily')).rejects.toThrow();
 		expect(writesTo(SUBS)).toHaveLength(0);
+	});
+});
+
+describe('push token platform', () => {
+	beforeEach(() => {
+		written.length = 0;
+	});
+
+	it('defaults to web', async () => {
+		await registerToken(USER, 'tok-web');
+		const doc = written.find((w) => w.id === 'tok-web');
+		expect(doc?.data.platform).toBe('web');
+	});
+
+	it('stores the native platform when given', async () => {
+		await registerToken(USER, 'tok-ios', 'ios');
+		await followQuestion(USER, 'q1', 'tok-android', 'android');
+		expect(written.find((w) => w.id === 'tok-ios')?.data.platform).toBe('ios');
+		expect(written.find((w) => w.id === 'tok-android')?.data.platform).toBe('android');
+	});
+
+	it('recognises only known platforms', () => {
+		expect(isPushPlatform('ios')).toBe(true);
+		expect(isPushPlatform('android')).toBe(true);
+		expect(isPushPlatform('web')).toBe(true);
+		expect(isPushPlatform('windows')).toBe(false);
+		expect(isPushPlatform(undefined)).toBe(false);
 	});
 });

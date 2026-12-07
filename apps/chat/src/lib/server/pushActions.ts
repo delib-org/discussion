@@ -52,15 +52,28 @@ function toSimpleStatement(statement: Statement): SimpleStatement {
 	};
 }
 
+/** Where a push token was minted: a browser/PWA, or the native app shell. */
+export type PushPlatform = 'web' | 'ios' | 'android';
+
+export const PUSH_PLATFORMS: readonly PushPlatform[] = ['web', 'ios', 'android'];
+
+export function isPushPlatform(value: unknown): value is PushPlatform {
+	return typeof value === 'string' && (PUSH_PLATFORMS as readonly string[]).includes(value);
+}
+
 /** Store/refresh the token → user mapping in `pushNotifications/{token}`. */
-export async function storeToken(user: SessionUser, token: string): Promise<void> {
+export async function storeToken(
+	user: SessionUser,
+	token: string,
+	platform: PushPlatform = 'web',
+): Promise<void> {
 	await adminDb.collection(Collections.pushNotifications).doc(token).set(
 		{
 			token,
 			userId: user.uid,
 			lastUpdate: Date.now(),
 			lastRefresh: Date.now(),
-			platform: 'web',
+			platform,
 		},
 		{ merge: true },
 	);
@@ -70,8 +83,12 @@ export async function storeToken(user: SessionUser, token: string): Promise<void
  * Token registration. Every push-enabled subscription the user has reaches this
  * device from here on, because delivery looks tokens up by uid.
  */
-export async function registerToken(user: SessionUser, token: string): Promise<void> {
-	await storeToken(user, token);
+export async function registerToken(
+	user: SessionUser,
+	token: string,
+	platform: PushPlatform = 'web',
+): Promise<void> {
+	await storeToken(user, token, platform);
 }
 
 /**
@@ -82,6 +99,7 @@ export async function followQuestion(
 	user: SessionUser,
 	statementId: string,
 	token: string,
+	platform: PushPlatform = 'web',
 ): Promise<void> {
 	const statement = await getStatement(statementId);
 	// Following writes `role: member`; on a group that would skip join approval.
@@ -90,7 +108,7 @@ export async function followQuestion(
 	const subId = getStatementSubscriptionId(statementId, toUser(user));
 	if (!subId) throw new Error('Could not derive subscription id');
 
-	await storeToken(user, token);
+	await storeToken(user, token, platform);
 
 	await adminDb
 		.collection(Collections.statementsSubscribe)
@@ -167,6 +185,7 @@ export async function setQuestionFrequency(
 	statementId: string,
 	state: SubscriptionState,
 	token?: string,
+	platform: PushPlatform = 'web',
 ): Promise<void> {
 	const subId = getStatementSubscriptionId(statementId, toUser(user));
 	if (!subId) throw new Error('Could not derive subscription id');
@@ -186,7 +205,7 @@ export async function setQuestionFrequency(
 	// Following writes `role: member`; on a group that would skip join approval.
 	if (!statement || (await isInGroupTree(statement))) throw new Error('Question not found');
 
-	if (token) await storeToken(user, token);
+	if (token) await storeToken(user, token, platform);
 
 	const wantsPush = state === 'instant' && !!token;
 	const update: Record<string, unknown> = {

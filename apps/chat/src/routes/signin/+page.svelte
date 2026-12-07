@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { auth } from '$lib/firebaseClient';
+	import { signInWithGoogle } from '$lib/native';
 	import { safeRedirectPath } from '$lib/safeRedirect';
 	import { t } from '$lib/i18n';
 
@@ -18,8 +19,8 @@
 		errorMsg = '';
 		try {
 			const a = await auth();
-			const { GoogleAuthProvider, signInWithPopup } = await import('firebase/auth');
-			const cred = await signInWithPopup(a, new GoogleAuthProvider());
+			// Popup in browsers, the native Google sheet inside the app shell.
+			const cred = await signInWithGoogle(a);
 			const idToken = await cred.user.getIdToken();
 
 			const res = await fetch('/api/session', {
