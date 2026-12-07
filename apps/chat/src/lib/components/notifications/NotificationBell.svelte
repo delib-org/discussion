@@ -1,18 +1,13 @@
 <!--
-  Topbar notification bell. Owns the live notification listener lifecycle, shows
-  the unread badge, and toggles the notification center. This is the single
+  Notification bell. Shows the unread badge and toggles the notification center.
+  The live listeners live in NotificationListener, mounted once by the root
+  layout, so the bell can sit in any header (or none) without stopping them. This is the single
   unified bell — push opt-in lives inside the center, not as a separate control.
 -->
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import { t } from '$lib/i18n';
-	import { unreadCount, pushToast } from '$lib/stores/notifications';
-	import { subscribeToNotifications } from '$lib/notifications';
-	import { getPermission, onForegroundMessage } from '$lib/push';
-	import type { NotificationType } from '@freedi/shared-types';
+	import { unreadCount } from '$lib/stores/notifications';
 	import NotificationCenter from './NotificationCenter.svelte';
-
-	let { uid, seed = [] }: { uid: string; seed?: NotificationType[] } = $props();
 
 	let open = $state(false);
 	let root = $state<HTMLElement>();
@@ -30,28 +25,6 @@
 	function onKey(event: KeyboardEvent) {
 		if (event.key === 'Escape') close();
 	}
-
-	onMount(() => {
-		const stopList = subscribeToNotifications(uid, seed);
-
-		// If push was already granted in a previous session, surface foreground
-		// messages as toasts even before the user opens the center.
-		let stopFg: (() => void) | undefined;
-		if (getPermission() === 'granted') {
-			void onForegroundMessage((payload) => {
-				pushToast({
-					title: payload.notification?.title ?? $t('New activity'),
-					body: payload.notification?.body ?? '',
-					targetPath: payload.data?.url,
-				});
-			}).then((fn) => (stopFg = fn));
-		}
-
-		return () => {
-			stopList();
-			stopFg?.();
-		};
-	});
 
 	const badge = $derived($unreadCount > 99 ? '99+' : String($unreadCount));
 </script>
@@ -133,6 +106,14 @@
 			top: calc(100% + 8px);
 			inset-inline-end: 0;
 			z-index: 60;
+
+			// Phones: span the screen instead of hanging off the bell's edge.
+			@media (max-width: 480px) {
+				position: fixed;
+				top: 56px;
+				inset-inline: var(--space-xs);
+				display: grid;
+			}
 		}
 	}
 </style>
