@@ -112,10 +112,16 @@ export async function initNativePush(handlers: NativePushHandlers): Promise<() =
 
 		// Returning user who already allowed notifications: refresh the token on
 		// the server without asking again (tokens can change between installs).
-		const { receive } = await fm.checkPermissions();
-		if (receive === 'granted') {
-			const { token } = await fm.getToken();
-			if (token) handlers.onToken(token);
+		// Separate try: a failed refresh (e.g. offline at startup) must not lose
+		// the listener handles above, or sign-out could not remove them.
+		try {
+			const { receive } = await fm.checkPermissions();
+			if (receive === 'granted') {
+				const { token } = await fm.getToken();
+				if (token) handlers.onToken(token);
+			}
+		} catch (error) {
+			console.error('[chat] native push token refresh failed:', error instanceof Error ? error.message : error);
 		}
 
 		return () => {
