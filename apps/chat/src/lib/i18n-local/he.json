@@ -78,5 +78,11 @@
   "Close": "סגירה",
   "Message from a user you blocked": "הודעה ממשתמש שחסמת",
   "By continuing you agree to the": "המשך מהווה הסכמה ל",
-  "Terms of use": "תנאי השימוש"
+  "Terms of use": "תנאי השימוש",
+  "Please enter a name of 2 to 40 characters": "נא להזין שם באורך 2 עד 40 תווים",
+  "or": "או",
+  "Continue with a name only": "כניסה עם שם בלבד",
+  "Your name": "השם שלך",
+  "Continue": "המשך",
+  "No Google account needed. You stay signed in on this device.": "בלי חשבון גוגל. תישארו מחוברים במכשיר הזה."
 }

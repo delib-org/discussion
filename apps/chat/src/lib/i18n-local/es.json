@@ -78,5 +78,11 @@
   "Close": "Cerrar",
   "Message from a user you blocked": "Mensaje de un usuario que bloqueaste",
   "By continuing you agree to the": "Al continuar aceptas los",
-  "Terms of use": "Términos de uso"
+  "Terms of use": "Términos de uso",
+  "Please enter a name of 2 to 40 characters": "Escribe un nombre de 2 a 40 caracteres",
+  "or": "o",
+  "Continue with a name only": "Continuar solo con un nombre",
+  "Your name": "Tu nombre",
+  "Continue": "Continuar",
+  "No Google account needed. You stay signed in on this device.": "No necesitas cuenta de Google. Seguirás conectado en este dispositivo."
 }

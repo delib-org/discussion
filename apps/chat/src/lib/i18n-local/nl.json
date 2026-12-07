@@ -78,5 +78,11 @@
   "Close": "Sluiten",
   "Message from a user you blocked": "Bericht van een gebruiker die je hebt geblokkeerd",
   "By continuing you agree to the": "Door verder te gaan ga je akkoord met de",
-  "Terms of use": "Gebruiksvoorwaarden"
+  "Terms of use": "Gebruiksvoorwaarden",
+  "Please enter a name of 2 to 40 characters": "Vul een naam in van 2 tot 40 tekens",
+  "or": "of",
+  "Continue with a name only": "Doorgaan met alleen een naam",
+  "Your name": "Je naam",
+  "Continue": "Doorgaan",
+  "No Google account needed. You stay signed in on this device.": "Geen Google-account nodig. Je blijft ingelogd op dit apparaat."
 }

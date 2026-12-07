@@ -78,5 +78,11 @@
   "Close": "إغلاق",
   "Message from a user you blocked": "رسالة من مستخدم قمت بحظره",
   "By continuing you agree to the": "بالمتابعة فإنك توافق على",
-  "Terms of use": "شروط الاستخدام"
+  "Terms of use": "شروط الاستخدام",
+  "Please enter a name of 2 to 40 characters": "أدخل اسمًا من 2 إلى 40 حرفًا",
+  "or": "أو",
+  "Continue with a name only": "المتابعة باسم فقط",
+  "Your name": "اسمك",
+  "Continue": "متابعة",
+  "No Google account needed. You stay signed in on this device.": "لا حاجة لحساب Google. ستبقى مسجلًا على هذا الجهاز."
 }

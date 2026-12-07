@@ -78,5 +78,11 @@
   "Close": "بستن",
   "Message from a user you blocked": "پیام از کاربری که مسدود کرده‌اید",
   "By continuing you agree to the": "با ادامه، شما موافقت می‌کنید با",
-  "Terms of use": "شرایط استفاده"
+  "Terms of use": "شرایط استفاده",
+  "Please enter a name of 2 to 40 characters": "لطفاً نامی بین ۲ تا ۴۰ نویسه وارد کنید",
+  "or": "یا",
+  "Continue with a name only": "ادامه فقط با نام",
+  "Your name": "نام شما",
+  "Continue": "ادامه",
+  "No Google account needed. You stay signed in on this device.": "به حساب Google نیازی نیست. در این دستگاه وارد می‌مانید."
 }

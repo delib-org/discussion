@@ -5,6 +5,8 @@
 	import { auth } from '$lib/firebaseClient';
 	import { signInWithGoogle } from '$lib/native';
 	import { safeRedirectPath } from '$lib/safeRedirect';
+	import { checkGuestName, GUEST_NAME_MAX, lastGuestName, signInAsGuest } from '$lib/guestSignIn';
+	import { onMount } from 'svelte';
 	import { t } from '$lib/i18n';
 
 	// Lazy Google sign-in (§6.4). Never gates reading; draft-preserving — returns
@@ -14,15 +16,17 @@
 
 	const redirectTo = $derived(safeRedirectPath(page.url.searchParams.get('redirectTo'), '/'));
 
-	async function signIn() {
+	let guestName = $state('');
+
+	onMount(() => {
+		guestName = lastGuestName();
+	});
+
+	async function startSession(getIdToken: () => Promise<string>) {
 		busy = true;
 		errorMsg = '';
 		try {
-			const a = await auth();
-			// Popup in browsers, the native Google sheet inside the app shell.
-			const cred = await signInWithGoogle(a);
-			const idToken = await cred.user.getIdToken();
-
+			const idToken = await getIdToken();
 			const res = await fetch('/api/session', {
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
@@ -37,6 +41,22 @@
 			busy = false;
 		}
 	}
+
+	function signIn() {
+		// Popup in browsers, the native Google sheet inside the app shell.
+		void startSession(async () => (await signInWithGoogle(await auth())).user.getIdToken());
+	}
+
+	function signInGuest(e: SubmitEvent) {
+		e.preventDefault();
+		const check = checkGuestName(guestName);
+		if (!check.ok) {
+			errorMsg = get(t)('Please enter a name of 2 to 40 characters');
+
+			return;
+		}
+		void startSession(async () => signInAsGuest(await auth(), check.name));
+	}
 </script>
 
 <svelte:head>
@@ -50,6 +70,21 @@
 	<button class="signin__btn" onclick={signIn} disabled={busy}>
 		{busy ? $t('Signing in…') : $t('Continue with Google')}
 	</button>
+	<p class="signin__or">{$t('or')}</p>
+	<form class="signin__guest" onsubmit={signInGuest}>
+		<label class="signin__guest-label" for="guest-name">{$t('Continue with a name only')}</label>
+		<input
+			id="guest-name"
+			class="signin__guest-input"
+			bind:value={guestName}
+			maxlength={GUEST_NAME_MAX}
+			autocomplete="nickname"
+			placeholder={$t('Your name')}
+			disabled={busy}
+		/>
+		<button class="signin__guest-btn" type="submit" disabled={busy}>{$t('Continue')}</button>
+		<p class="muted signin__guest-hint">{$t('No Google account needed. You stay signed in on this device.')}</p>
+	</form>
 	{#if errorMsg}
 		<p class="signin__error">{errorMsg}</p>
 	{/if}
@@ -80,6 +115,50 @@
 				opacity: 0.6;
 				cursor: default;
 			}
+		}
+		&__or {
+			margin: var(--space-md) 0 0;
+			color: var(--text-muted);
+			font-size: 0.85rem;
+		}
+		&__guest {
+			margin-top: var(--space-sm);
+			display: flex;
+			flex-wrap: wrap;
+			justify-content: center;
+			gap: var(--space-xs);
+		}
+		&__guest-label {
+			flex-basis: 100%;
+			font-weight: 600;
+		}
+		&__guest-input {
+			flex: 1 1 180px;
+			max-width: 240px;
+			font: inherit;
+			padding: var(--space-xs) var(--space-sm);
+			border-radius: var(--radius-pill);
+			border: 1px solid var(--border-strong);
+			background: var(--bg-card);
+			color: var(--text-body);
+		}
+		&__guest-btn {
+			border: 1px solid var(--accent);
+			background: none;
+			color: var(--accent);
+			border-radius: var(--radius-pill);
+			padding: var(--space-xs) var(--space-lg);
+			font-weight: 600;
+			cursor: pointer;
+			&:disabled {
+				opacity: 0.6;
+				cursor: default;
+			}
+		}
+		&__guest-hint {
+			flex-basis: 100%;
+			margin: 0;
+			font-size: 0.8rem;
 		}
 		&__error {
 			color: var(--critique);
