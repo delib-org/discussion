@@ -50,6 +50,7 @@
 
 	<section class="account__card">
 		<a href="/privacy">{$t('Privacy policy')}</a>
+		<a href="/terms">{$t('Terms of use')}</a>
 	</section>
 
 	<section class="account__card account__card--danger">

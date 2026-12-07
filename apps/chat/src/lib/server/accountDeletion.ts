@@ -15,6 +15,7 @@
 import { Collections } from '@freedi/shared-types';
 import type { DocumentReference, Query, QueryDocumentSnapshot } from 'firebase-admin/firestore';
 import { adminAuth, adminDb } from './firebaseAdmin';
+import { CHAT_REPORTS_COLLECTION } from '$lib/moderation';
 
 /** Display name shown on messages of a deleted account. */
 export const DELETED_USER_NAME = 'Deleted user';
@@ -116,6 +117,12 @@ export async function deleteAccount(uid: string): Promise<DeletionReport> {
 	const notificationsDeleted = await forEachPage(
 		adminDb.collection(Collections.inAppNotifications).where('userId', '==', uid),
 		() => ({ kind: 'delete' }),
+	);
+
+	// Reports they filed stay for moderation, without saying who filed them.
+	await forEachPage(
+		adminDb.collection(CHAT_REPORTS_COLLECTION).where('reporterId', '==', uid),
+		() => ({ kind: 'update', data: { reporterId: 'deleted' } }),
 	);
 
 	await adminDb.collection(Collections.notificationSettings).doc(uid).delete();

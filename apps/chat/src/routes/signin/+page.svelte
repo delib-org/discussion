@@ -54,7 +54,12 @@
 		<p class="signin__error">{errorMsg}</p>
 	{/if}
 	<a class="muted signin__skip" href={redirectTo}>{$t('Back without signing in')}</a>
-	<a class="muted signin__skip" href="/privacy">{$t('Privacy policy')}</a>
+	<p class="muted signin__legal">
+		{$t('By continuing you agree to the')}
+		<a href="/terms">{$t('Terms of use')}</a>
+		·
+		<a href="/privacy">{$t('Privacy policy')}</a>
+	</p>
 </main>
 
 <style lang="scss">
@@ -79,6 +84,10 @@
 		&__error {
 			color: var(--critique);
 			margin-top: var(--space-md);
+		}
+		&__legal {
+			margin-top: var(--space-md);
+			font-size: 0.8rem;
 		}
 		&__skip {
 			display: block;

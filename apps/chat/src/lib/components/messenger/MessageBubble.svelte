@@ -5,6 +5,8 @@
 	import { senderColour, type Ticks } from '$lib/groups/conversation';
 	import Avatar from '$lib/components/Avatar.svelte';
 	import Icon from './Icon.svelte';
+	import MessageMenu from '$lib/components/MessageMenu.svelte';
+	import { blockedUsers } from '$lib/stores/moderation';
 
 	let {
 		message,
@@ -113,7 +115,11 @@
 			</button>
 		{/if}
 
-		<span class="msg__text" dir="auto">{message.statement}<span class="msg__spacer" aria-hidden="true"></span></span>
+		{#if $blockedUsers.has(message.creatorId)}
+			<span class="msg__text msg__text--blocked">{$t('Message from a user you blocked')}<span class="msg__spacer" aria-hidden="true"></span></span>
+		{:else}
+			<span class="msg__text" dir="auto">{message.statement}<span class="msg__spacer" aria-hidden="true"></span></span>
+		{/if}
 
 		<span class="msg__meta">
 			<time datetime={new Date(message.createdAt).toISOString()}>{time}</time>
@@ -124,6 +130,10 @@
 			{/if}
 		</span>
 	</div>
+
+	{#if !mine}
+		<span class="msg__more"><MessageMenu statementId={message.statementId} authorId={message.creatorId} authorName={message.creator?.displayName} /></span>
+	{/if}
 
 	{#if onReply}
 		<button type="button" class="msg__reply" onclick={() => onReply(message)} aria-label={$t('Reply')} title={$t('Reply')}>
@@ -301,5 +311,12 @@
 		.msg {
 			transition: none;
 		}
+	}
+	.msg__text--blocked {
+		font-style: italic;
+		opacity: 0.7;
+	}
+	.msg__more {
+		align-self: center;
 	}
 </style>

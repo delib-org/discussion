@@ -10,7 +10,7 @@ describe('legal documents', () => {
 	});
 
 	it('Hebrew and English have the same sections', () => {
-		for (const page of ['privacy', 'deletion'] as const) {
+		for (const page of ['privacy', 'deletion', 'terms'] as const) {
 			const he = getLegalDocument(page, 'he').doc;
 			const en = getLegalDocument(page, 'en').doc;
 			expect(he.sections).toHaveLength(en.sections.length);
@@ -18,7 +18,7 @@ describe('legal documents', () => {
 	});
 
 	it('both documents give the contact email', () => {
-		for (const page of ['privacy', 'deletion'] as const) {
+		for (const page of ['privacy', 'deletion', 'terms'] as const) {
 			for (const lang of ['he', 'en']) {
 				expect(JSON.stringify(getLegalDocument(page, lang).doc)).toContain(PRIVACY_CONTACT_EMAIL);
 			}

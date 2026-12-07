@@ -8,6 +8,7 @@
 	import NotificationBell from '$lib/components/notifications/NotificationBell.svelte';
 	import NotificationListener from '$lib/components/notifications/NotificationListener.svelte';
 	import AppShellSync from '$lib/components/notifications/AppShellSync.svelte';
+	import ModerationSync from '$lib/components/notifications/ModerationSync.svelte';
 	import ToastOverlay from '$lib/components/notifications/ToastOverlay.svelte';
 	import LanguageMenu from '$lib/components/LanguageMenu.svelte';
 	import { initInstallCapture } from '$lib/installPrompt';
@@ -74,7 +75,7 @@
 </script>
 
 {#if data.user}
-	{#key data.user.uid}<NotificationListener uid={data.user.uid} /><AppShellSync />{/key}
+	{#key data.user.uid}<NotificationListener uid={data.user.uid} /><AppShellSync /><ModerationSync />{/key}
 {/if}
 
 {#if !inMessenger}
