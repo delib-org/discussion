@@ -60,10 +60,15 @@ export function branchParents(message: Pick<Statement, 'statementId'>): string[]
 	return [message.statementId];
 }
 
+/** `chatJoin: 'open'`: people get in without waiting for an admin. This app's own field. */
+export type JoinableStatement = Statement & { chatJoin?: JoinPolicy };
+
 /**
  * The `membership.access` a new container is stored with.
- * A community always owns its setting. A group left `open` stores none, so it
- * inherits the community's scope: only community members can read it.
+ * A community always owns its setting, and always a closed one: with an open
+ * setting firestore.rules let anyone list its messages, even signed out. That
+ * joining is open is said by `chatJoin` instead. A group left `open` stores
+ * no setting, so it inherits the community's scope: only its members can read it.
  */
 export function accessFor(
 	policy: JoinPolicy,
@@ -71,11 +76,16 @@ export function accessFor(
 ): Access | undefined {
 	if (policy === JoinPolicy.approval) return Access.moderated;
 
-	return kind === 'community' ? Access.openForRegistered : undefined;
+	return kind === 'community' ? Access.moderated : undefined;
 }
 
-export function policyOf(s: Pick<Statement, 'membership'>): JoinPolicy {
-	return s.membership?.access === Access.moderated ? JoinPolicy.approval : JoinPolicy.open;
+/** Groups that Freedi's other apps made invite-only (`secret`) also need an admin here. */
+export function policyOf(s: Pick<JoinableStatement, 'membership' | 'chatJoin'>): JoinPolicy {
+	const access = s.membership?.access;
+	if (access === Access.secret) return JoinPolicy.approval;
+	if (access !== Access.moderated) return JoinPolicy.open;
+
+	return s.chatJoin === JoinPolicy.open ? JoinPolicy.open : JoinPolicy.approval;
 }
 
 const ACTIVE_ROLES: ReadonlySet<Role> = new Set([Role.admin, Role.member, Role.creator]);
@@ -101,18 +111,20 @@ export function roleOnJoin(policy: JoinPolicy): Role {
 }
 
 /**
- * May this person read the container's messages? Mirrors firestore.rules:
- * open scope → anyone signed in; otherwise an active role at the level that
- * governs the scope, or an admin role at the top (community admins see all).
+ * May this person read the container's messages? Only members: with an active
+ * role at the level that governs the scope, or an admin role at the top
+ * (community admins see all). An open scope, which containers made by other
+ * Freedi apps can have, takes a member of the group or of its community.
  */
 export function canRead(
 	target: Pick<Statement, 'accessScope'>,
 	roleAtScope: Role | undefined | null,
 	roleAtTop: Role | undefined | null,
+	roleAtTarget: Role | undefined | null = roleAtScope,
 ): boolean {
+	if ([roleAtScope, roleAtTop, roleAtTarget].includes(Role.banned)) return false;
 	const scope = target.accessScope ?? OPEN_ACCESS_SCOPE;
-	if (scope === OPEN_ACCESS_SCOPE) return true;
-	if (roleAtScope === Role.banned || roleAtTop === Role.banned) return false;
+	if (scope === OPEN_ACCESS_SCOPE) return isActiveRole(roleAtTarget) || isActiveRole(roleAtTop);
 
 	return isActiveRole(roleAtScope) || isAdminRole(roleAtTop);
 }
@@ -145,9 +157,9 @@ export function canReact(
  * be one they could open anyway: an open one from inside, or as its admin.
  */
 export function canInviteDirectly(
-	community: Pick<Statement, 'membership'>,
+	community: Pick<JoinableStatement, 'membership' | 'chatJoin'>,
 	roleAtCommunity: Role | undefined | null,
-	group?: Pick<Statement, 'membership' | 'statementId' | 'parentId'> | null,
+	group?: Pick<JoinableStatement, 'membership' | 'chatJoin' | 'statementId' | 'parentId'> | null,
 	roleAtGroup?: Role | undefined | null,
 ): boolean {
 	if (roleAtCommunity === Role.banned || roleAtGroup === Role.banned) return false;

@@ -50,7 +50,7 @@ Depth is fixed at two container levels. A group inside a group is not allowed in
 ## 3. Membership and access (reuses Freedi as is)
 
 - Who may join is `membership.access` on the community or group, the same enum Freedi uses:
-  - `openForRegistered`: any signed-in person with the link joins at once.
+  - `moderated` with `chatJoin: 'open'`: any signed-in person with the link joins at once. Only members read.
   - `moderated`: request to join, an admin approves (`role: waiting` → `member`).
   - `secret`: by invitation only.
 - `accessScope` is set on every statement exactly as Freedi does, so the existing rules already keep a
@@ -107,7 +107,7 @@ Decisions taken while building, each reversible:
 
 - **No standalone groups yet.** Every group lives in a community, so "group with `parentId: 'top'`" always means a Community. Standalone groups need a way to tell them from communities (a field in shared-types), so they wait.
 - **Announcements needs no new field.** Its id is fixed: `<communityId>--announcements` (`announcementsIdOf`). Only admins post there; the server enforces it (all chat writes go through the server).
-- **Two join choices:** "open" and "ask to join" (`Access.moderated`). An open community is `openForRegistered`; an open group stores no setting and inherits the community's scope. Invite-only (`secret`) waits for an invite flow.
+- **Two join choices:** "open" and "ask to join". A community is always stored with `Access.moderated`, so its scope is its own id and Freedi's rules let only members read. That joining is open is said by `chatJoin: 'open'` on the community, a field of this app only (before 2026-12-28 an open community was `openForRegistered`, which let anyone list its messages, even signed out). An open group stores no setting and inherits the community's scope. A group that another Freedi app made invite-only (`secret`) needs an admin's approval here.
 - **Only community admins create groups.**
 - **Opening a group marks it read** (`seenMessageCount = descendantMessageCount`); live messages while the page is open mark it again after 2 s.
 
