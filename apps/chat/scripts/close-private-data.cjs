@@ -3,7 +3,8 @@
  *   1. private questions: closed for the database rules, with a role for each member
  *   2. open communities: only members can read, joining stays open
  *   3. email addresses: removed from statements, votes and copies of statements
- * Only what the chat app made (`sourceApp: chat`). Safe to run again.
+ * Only what the chat app made (`sourceApp: chat`), and what is filed under it: the
+ * later lines of a message are stored without that mark. Safe to run again.
  *
  * Reports only. To write, add --execute. The project must always be named:
  *   node apps/chat/scripts/close-private-data.cjs --project freedi-test
@@ -182,6 +183,18 @@ async function write() {
 	}
 }
 
+/** What the chat made, and everything under a community or question it made. */
+async function withWhatIsUnder(made) {
+	const all = new Map(made.map((s) => [s.statementId, s]));
+	const tops = made.filter((s) => s.parentId === 'top').map((s) => s.statementId);
+	for (let i = 0; i < tops.length; i += MAX_IN) {
+		const under = await statements.where('topParentId', 'in', tops.slice(i, i + MAX_IN)).get();
+		for (const doc of under.docs) all.set(doc.id, { ...doc.data(), statementId: doc.id });
+	}
+
+	return [...all.values()];
+}
+
 async function main() {
 	const where = process.env.FIRESTORE_EMULATOR_HOST ? `emulator ${process.env.FIRESTORE_EMULATOR_HOST}` : 'the real database';
 	console.info(`Project ${projectId}, ${where}. ${execute ? 'WRITING.' : 'Report only, nothing is written.'}`);
@@ -193,8 +206,10 @@ async function main() {
 
 	await closePrivateQuestions(all);
 	await closeOpenCommunities(all);
-	removeEmails(all);
-	await removeCopiedEmails(all.map((s) => s.statementId));
+	const everything = await withWhatIsUnder(all);
+	console.info(`${everything.length} with what is filed under them`);
+	removeEmails(everything);
+	await removeCopiedEmails(everything.map((s) => s.statementId));
 
 	for (const [what, n] of Object.entries(counts)) console.info(`${String(n).padStart(6)}  ${what}`);
 	console.info(`${String(changes.size).padStart(6)}  documents to write in total`);
