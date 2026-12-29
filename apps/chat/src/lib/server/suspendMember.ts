@@ -1,5 +1,6 @@
 /** An admin suspends a member for a while, or ends it early. What it stops is checked with `suspensions.ts`. */
 import { error } from '@sveltejs/kit';
+import type { Transaction } from 'firebase-admin/firestore';
 import { Collections, NotificationTriggerType, SourceApp, StatementType } from '@freedi/shared-types';
 import type { NotificationType, Statement, StatementSubscription } from '@freedi/shared-types';
 import { HIDE_REASONS, type HideReason } from '$lib/groups/hidden';
@@ -14,7 +15,7 @@ import {
 import { adminDb } from './firebaseAdmin';
 import { rolesOf } from './groups';
 import { LOG, closeMemberReports, forgetSuspended, groupIManage, tellAdminsSuspended } from './reports';
-import { suspensionRef, type SuspensionRecord } from './suspensions';
+import { suspendedMemberRef, suspensionRef, withPlaces, type SuspendedMemberRecord, type SuspensionRecord } from './suspensions';
 import type { SessionUser } from './writeActions';
 
 /** The group and the member, once this person is known to be allowed to suspend them. */
@@ -53,6 +54,18 @@ const logEntry = (user: SessionUser, group: Statement, memberId: string, memberN
 	byName: user.displayName ?? 'Anonymous',
 	at: Date.now(),
 });
+
+/** Reads what Freedi's rules go by, and returns how to change it: a transaction reads before it writes. */
+async function keptForRules(tx: Transaction, uid: string) {
+	const ref = suspendedMemberRef(uid);
+	const before = (await tx.get(ref)).data() as SuspendedMemberRecord | undefined;
+
+	return (changes: Record<string, number | null>) => {
+		const next = withPlaces(uid, before, changes);
+		if (next) tx.set(ref, next);
+		else tx.delete(ref);
+	};
+}
 
 /** `wide`: in every group of the community. Suspending again replaces what was there. */
 export async function suspendMember(
@@ -94,11 +107,13 @@ export async function suspendMember(
 		sourceApp: SourceApp.CHAT,
 		targetPath: `/g/${groupId}`,
 	};
-	const batch = adminDb.batch();
-	batch.set(suspensionRef(memberId, placeId), record);
-	batch.set(noticeRef(memberId, placeId), notice);
-	batch.set(adminDb.collection(LOG).doc(), { ...logEntry(user, group, memberId, name), action: 'suspend', reason, length, wide });
-	await batch.commit();
+	await adminDb.runTransaction(async (tx) => {
+		const forRules = await keptForRules(tx, memberId);
+		tx.set(suspensionRef(memberId, placeId), record);
+		forRules({ [placeId]: record.until });
+		tx.set(noticeRef(memberId, placeId), notice);
+		tx.set(adminDb.collection(LOG).doc(), { ...logEntry(user, group, memberId, name), action: 'suspend', reason, length, wide });
+	});
 
 	// The member is suspended: what fails from here on is logged and undoes nothing.
 	await closeMemberReports(groupId, memberId).catch(logError('reports not closed'));
@@ -111,11 +126,15 @@ export async function endSuspension(user: SessionUser, groupId: string, memberId
 	const name = await nameOf(memberId, group);
 	const places = [groupId, group.parentId];
 	await adminDb.runTransaction(async (tx) => {
-		const snaps = await Promise.all(places.map((id) => tx.get(suspensionRef(memberId, id))));
+		const [forRules, ...snaps] = await Promise.all([
+			keptForRules(tx, memberId),
+			...places.map((id) => tx.get(suspensionRef(memberId, id))),
+		]);
 		const active = places.filter((_, i) => ((snaps[i].data() as SuspensionRecord | undefined)?.until ?? 0) > Date.now());
 		// Over by itself meanwhile: nothing to do.
 		if (active.length === 0) return;
 		if (active.includes(group.parentId) && !isCommunityAdmin) throw error(403, 'Only community admins can do this');
+		forRules(Object.fromEntries(active.map((placeId) => [placeId, null])));
 		for (const placeId of active) {
 			tx.delete(suspensionRef(memberId, placeId));
 			tx.delete(noticeRef(memberId, placeId));

@@ -136,6 +136,27 @@ describe('suspending a member', () => {
 		await expect(endSuspension(as('boss'), 'g1', 'deputy')).rejects.toMatchObject({ status: 403 });
 	});
 
+	it('is kept for the rules of Freedi, in one record for each person', async () => {
+		const kept = () => db.get('suspendedMembers/dana');
+		await suspend('boss');
+		await suspend('chief', 'dana', { wide: true, length: 'day' });
+		const [hour, day] = [1_000_000 + HOUR, 1_000_000 + 24 * HOUR];
+		expect(kept()).toEqual({ uid: 'dana', until: day, places: { g1: hour, c1: day } });
+		// What is over is taken out at the next change; suspending again replaces.
+		vi.setSystemTime(hour);
+		await suspend('chief', 'dana', { wide: true });
+		expect(kept()).toEqual({ uid: 'dana', until: hour + HOUR, places: { c1: hour + HOUR } });
+		await endSuspension(as('chief'), 'g1', 'dana');
+		expect(kept()).toBeUndefined();
+	});
+
+	it('ended in one group, stays kept for a group elsewhere', async () => {
+		db.set('suspendedMembers/dana', { uid: 'dana', until: 1_000_000 + 5 * HOUR, places: { other: 1_000_000 + 5 * HOUR } });
+		await suspend('boss');
+		await endSuspension(as('boss'), 'g1', 'dana');
+		expect(db.get('suspendedMembers/dana')).toEqual({ uid: 'dana', until: 1_000_000 + 5 * HOUR, places: { other: 1_000_000 + 5 * HOUR } });
+	});
+
 	it('is written down, and closes the reports about them', async () => {
 		await suspend('boss');
 		await endSuspension(as('boss'), 'g1', 'dana');

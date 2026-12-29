@@ -3,6 +3,10 @@
  * is read and written by the server only: Freedi's rules refuse every collection
  * they do not name. It ends by itself, as only its time counts, and leaving the
  * group and joining again does not touch it.
+ *
+ * `suspendedMembers/{uid}` says the same in one document per person. Freedi's rules
+ * read it, so that a suspended member cannot write through the Freedi app, or
+ * straight to the database, either. They have room for one read only.
  */
 import { error } from '@sveltejs/kit';
 import { subscriptionIdOf } from '$lib/groups/model';
@@ -21,6 +25,32 @@ export interface SuspensionRecord extends Suspended {
 
 export const suspensionRef = (uid: string, placeId: string) =>
 	adminDb.collection(SUSPENSIONS).doc(subscriptionIdOf(uid, placeId));
+
+/** For Freedi's rules (`notSuspendedOn` in its firestore.rules): change the two together. */
+export interface SuspendedMemberRecord {
+	uid: string;
+	/** The last of `places` to end. */
+	until: number;
+	/** Until when, for each group, or community for all its groups. */
+	places: Record<string, number>;
+}
+
+export const suspendedMemberRef = (uid: string) => adminDb.collection('suspendedMembers').doc(uid);
+
+/** The record with these places set, or taken out when null, and without what is over. Null when nothing is left. */
+export function withPlaces(
+	uid: string,
+	before: SuspendedMemberRecord | undefined,
+	changes: Record<string, number | null>,
+): SuspendedMemberRecord | null {
+	const now = Date.now();
+	const places = Object.fromEntries(
+		Object.entries({ ...before?.places, ...changes }).filter((entry): entry is [string, number] => (entry[1] ?? 0) > now),
+	);
+	const ends = Object.values(places);
+
+	return ends.length ? { uid, until: Math.max(...ends), places } : null;
+}
 
 const isOver = ({ until }: Suspended) => until <= Date.now();
 
