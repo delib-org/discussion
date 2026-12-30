@@ -33,6 +33,8 @@ export interface SlowModeEvent {
 export interface QuestionEvent {
 	id: string;
 	kind: 'asked' | 'decided' | 'reopened';
+	/** Its timer ended it. */
+	auto?: boolean;
 	questionId: string;
 	question: string;
 	byUid: string;
@@ -108,7 +110,8 @@ function slowModeText({ from, to }: SlowModeEvent, mine: boolean): string {
 		: '{{name}} changed slow mode: one message every {{time}}';
 }
 
-function questionText({ kind }: QuestionEvent, mine: boolean): string {
+function questionText({ kind, auto }: QuestionEvent, mine: boolean): string {
+	if (auto) return 'The discussion "{{question}}" ended by its timer';
 	if (kind === 'asked') return mine ? 'You turned a message into a question: "{{question}}"' : '{{name}} turned a message into a question: "{{question}}"';
 	if (kind === 'reopened') return mine ? 'You reopened the discussion "{{question}}"' : '{{name}} reopened the discussion "{{question}}"';
 

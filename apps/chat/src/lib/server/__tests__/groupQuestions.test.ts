@@ -34,11 +34,11 @@ vi.mock('../firebaseAdmin', () => {
 		}
 		db.set(path, row);
 	};
-	const query = (name: string, filters: [string, unknown][]) => ({
-		where: (field: string, _op: string, value: unknown) => query(name, [...filters, [field, value]]),
+	const query = (name: string, filters: [string, string, unknown][]) => ({
+		where: (field: string, op: string, value: unknown) => query(name, [...filters, [field, op, value]]),
 		limit: () => query(name, filters),
 		get: async () => {
-			const docs = [...db.keys()].filter((p) => p.startsWith(`${name}/`) && filters.every(([f, v]) => at(db.get(p), f) === v)).map(snap);
+			const docs = [...db.keys()].filter((p) => p.startsWith(`${name}/`) && filters.every(([f, op, v]) => (op === '<=' ? Number(at(db.get(p), f)) <= Number(v) : at(db.get(p), f) === v))).map(snap);
 
 			return { docs, empty: docs.length === 0 };
 		},
@@ -77,6 +77,7 @@ vi.mock('../firebaseAdmin', () => {
 
 import type { Rating } from '$lib/groups/questions';
 import { decide, deleteQuestion, editSolution, rateSolution, reopen, suggestSolution, turnIntoQuestion } from '../groupQuestions';
+import { endDue, setTimer } from '../questionTimer';
 import { groupScreenOf } from '../groups';
 
 const user = (uid: string) => ({ uid, displayName: uid, email: `${uid}@example.com`, photoURL: null });
@@ -283,6 +284,61 @@ describe('reopening', () => {
 		await reopen(user('boss'), 'g', q);
 		await reopen(user('dana'), 'g', q);
 		expect(doc('g').chatEvents).toHaveLength(2);
+	});
+});
+
+describe('the timer', () => {
+	const HOUR = 3_600_000;
+	const deadlines = () => [...db.keys()].filter((path) => path.startsWith('chatDeadlines/'));
+	/** The time has come. */
+	const pass = () => {
+		db.set(`statements/${q}`, { ...doc(q), chatTimer: { ...(doc(q).chatTimer as Row), at: Date.now() - 1 } });
+		db.set(`chatDeadlines/${q}`, { ...db.get(`chatDeadlines/${q}`), at: Date.now() - 1 });
+	};
+
+	it('accepts the solutions with the highest consensus, once, and tells everybody', async () => {
+		const [bad, good, best] = [await suggest('noa', 'Bad'), await suggest('noa', 'Good'), await suggest('noa', 'Best')];
+		await rate('dana', bad, -1);
+		await rate('dana', good, 0.5);
+		await rate('dana', best, 1);
+		await rate('boss', best, 1);
+		await setTimer(user('dana'), 'g', q, { at: Date.now() + HOUR, top: 2 });
+		expect(await endDue()).toBe(0);
+		expect(doc(q).chatDecision).toBeUndefined();
+		pass();
+		await expect(rate('dana', bad, 1)).rejects.toMatchObject({ status: 409 });
+		expect(await endDue()).toBe(1);
+		expect(await endDue()).toBe(0);
+		expect(doc(q).chatDecision).toMatchObject({ chosen: [{ id: best }, { id: good }], auto: true, byUid: 'dana' });
+		expect(doc(q).chatTimer).toBeUndefined();
+		expect(deadlines()).toEqual([]);
+		expect(doc('g').chatEvents).toMatchObject([{ kind: 'decided', auto: true }]);
+		const told = [...db.entries()].filter(([path]) => path.startsWith('inAppNotifications/')).map(([, n]) => n.userId);
+		expect(told.sort()).toEqual(['boss', 'dana', 'noa']);
+	});
+
+	it('is for whoever asked and for admins, with a time that makes sense', async () => {
+		const at = Date.now() + HOUR;
+		await expect(setTimer(user('noa'), 'g', q, { at, top: 1 })).rejects.toMatchObject({ status: 403 });
+		for (const wrong of [{ at: Date.now() - 1, top: 1 }, { at: NaN, top: 1 }, { at: at + 91 * 24 * HOUR, top: 1 }, { at, top: 4 }])
+			await expect(setTimer(user('dana'), 'g', q, wrong)).rejects.toMatchObject({ status: 400 });
+		await setTimer(user('boss'), 'g', q, { at, top: 1 });
+		expect(doc(q).chatTimer).toMatchObject({ at, top: 1, byUid: 'boss' });
+		await setTimer(user('dana'), 'g', q, null);
+		expect(doc(q).chatTimer).toBeUndefined();
+		expect(deadlines()).toEqual([]);
+	});
+
+	it('leaves a question without solutions open, and goes when it ends by hand', async () => {
+		await setTimer(user('dana'), 'g', q, { at: Date.now() + HOUR, top: 1 });
+		pass();
+		expect(await endDue()).toBe(0);
+		expect(doc(q).chatTimer).toBeUndefined();
+		const id = await suggest('noa', 'Trees');
+		await setTimer(user('dana'), 'g', q, { at: Date.now() + HOUR, top: 1 });
+		await decide(user('dana'), 'g', q, [id]);
+		expect(doc(q).chatTimer).toBeUndefined();
+		expect(deadlines()).toEqual([]);
 	});
 });
 

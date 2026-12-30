@@ -4,8 +4,11 @@
 -->
 <script lang="ts">
 	import type { Statement } from '@freedi/shared-types';
-	import { t, tp } from '$lib/i18n';
-	import { decisionOf, othersSolutionCountOf, raterCountOf, solutionCountOf } from '$lib/groups/questions';
+	import { lang, t, tp } from '$lib/i18n';
+	import { untilTime } from '$lib/groups/dates';
+	import { endWhenDue } from '$lib/groups/whenDue';
+	import { decisionOf, othersSolutionCountOf, raterCountOf, solutionCountOf, timerOf } from '$lib/groups/questions';
+	import Icon from './Icon.svelte';
 	import DeleteQuestion from './DeleteQuestion.svelte';
 	import ChosenSolutions from './ChosenSolutions.svelte';
 
@@ -13,12 +16,15 @@
 		question,
 		mine,
 		canDelete = false,
+		canEnd = false,
 		href,
 	}: {
 		question: Statement;
 		mine: boolean;
 		/** I may write here. The card itself looks whether it is mine and nobody else suggested anything. */
 		canDelete?: boolean;
+		/** I asked, or I am an admin. */
+		canEnd?: boolean;
 		href: string;
 	} = $props();
 
@@ -26,6 +32,10 @@
 	const solutions = $derived(solutionCountOf(question));
 	const raters = $derived(raterCountOf(question));
 	const name = $derived(question.creator?.displayName ?? '');
+	const timerAt = $derived(decision ? undefined : timerOf(question)?.at);
+	const deletable = $derived(canDelete && mine && othersSolutionCountOf(question) === 0);
+	const endable = $derived(canEnd && !decision && solutions > 0);
+	$effect(() => (timerAt === undefined ? undefined : endWhenDue(timerAt)));
 	const titleId = $derived(`q-${question.statementId}`);
 	const ratedText = $derived(raters === 1 ? $t('1 member rated') : $tp('{{count}} members rated', { count: raters }));
 </script>
@@ -34,7 +44,7 @@
 	<div class="question-card__head">
 		<p class="question-card__meta">
 			<span class="question-card__asker">{mine ? $t('You asked the group') : $tp('{{name}} asked the group', { name })}</span>
-			<span>{decision ? $t('Discussion ended') : $t('Still open')}</span>
+			<span>{decision ? $t('Discussion ended') : timerAt === undefined ? $t('Still open') : $tp('Ends {{time}}', { time: untilTime(timerAt, $lang) })}</span>
 		</p>
 		<h2 id={titleId} dir="auto">{question.statement}</h2>
 		{#if !decision}
@@ -57,9 +67,10 @@
 			<a {href}>{$t('Open the discussion')}</a>
 		</div>
 	{/if}
-	{#if canDelete && mine && othersSolutionCountOf(question) === 0}
-		<div class="question-card__delete">
-			<DeleteQuestion groupId={question.parentId} questionId={question.statementId} hasSolutions={solutions > 0} />
+	{#if deletable || endable}
+		<div class="question-card__more">
+			{#if endable}<a href={`${href}?end`}><Icon name="check" size={18} />{$t('End the discussion')}</a>{/if}
+			{#if deletable}<DeleteQuestion groupId={question.parentId} questionId={question.statementId} hasSolutions={solutions > 0} />{/if}
 		</div>
 	{/if}
 </article>
@@ -118,9 +129,23 @@
 		font-weight: 600;
 		text-decoration: none;
 	}
-	.question-card__delete {
-		display: grid;
-		justify-items: center;
+	.question-card__more {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-evenly;
+		column-gap: var(--space-md);
+		padding-inline: 18px;
+
+		a {
+			display: inline-flex;
+			align-items: center;
+			gap: 6px;
+			min-height: 44px;
+			color: var(--accent-2);
+			font-size: 0.9rem;
+			font-weight: 600;
+			text-decoration: none;
+		}
 		border-top: 1px solid var(--chat-divider);
 	}
 	.question-card__decided {

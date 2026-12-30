@@ -8,13 +8,17 @@
 	import type { SubmitFunction } from '@sveltejs/kit';
 	import { enhance } from '$app/forms';
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import type { Statement } from '@freedi/shared-types';
 	import type { PageData } from './$types';
-	import { t, tp } from '$lib/i18n';
+	import { lang, t, tp } from '$lib/i18n';
+	import { untilTime } from '$lib/groups/dates';
+	import { endWhenDue } from '$lib/groups/whenDue';
 	import { updateScreen } from '$lib/screens';
 	import { isAnnouncements, isGroupQuestion } from '$lib/groups/model';
 	import {
 		MAX_SOLUTION_LENGTH,
+		TOP_COUNTS,
 		byConsensus,
 		decisionOf,
 		inRandomOrder,
@@ -23,6 +27,7 @@
 		maySeeResult,
 		raterCountOf,
 		resultOf,
+		timerOf,
 		toRate,
 	} from '$lib/groups/questions';
 	import { subscribeToSolutions } from '$lib/groups/realtimeGroup';
@@ -36,7 +41,7 @@
 
 	let { data }: { data: PageData } = $props();
 
-	type View = 'rate' | 'results' | 'choose' | 'write';
+	type View = 'rate' | 'results' | 'choose' | 'write' | 'timer';
 
 	let live = $state.raw<Statement[] | null>(null);
 	let liveQuestion = $state.raw<Statement | null>(null);
@@ -62,6 +67,8 @@
 	const question = $derived(liveQuestion?.statementId === questionId ? liveQuestion : data.question);
 	const solutions = $derived(live ?? data.solutions);
 	const decision = $derived(decisionOf(question));
+	const timer = $derived(decision ? null : timerOf(question));
+	const timerAt = $derived(timer?.at);
 	const chosenIds = $derived(new Set(decision?.chosen.map((c) => c.id)));
 	const raters = $derived(raterCountOf(question));
 
@@ -83,7 +90,8 @@
 		const id = questionId;
 		live = null;
 		liveQuestion = null;
-		view = 'rate';
+		// "End the discussion" on the card in the chat leads here.
+		view = untrack(() => page.url.searchParams.has('end') && data.mayDecide && data.solutions.length > 0) ? 'choose' : 'rate';
 		editing = null;
 		draft = '';
 		picked = [];
@@ -110,6 +118,28 @@
 			stopQuestion();
 		};
 	});
+
+	$effect(() => (timerAt === undefined ? undefined : endWhenDue(timerAt)));
+
+	const HOUR_MS = 3_600_000;
+	const TIMES = [
+		{ label: 'In an hour', ms: HOUR_MS },
+		{ label: 'In a day', ms: 24 * HOUR_MS },
+		{ label: 'In 3 days', ms: 72 * HOUR_MS },
+		{ label: 'In a week', ms: 168 * HOUR_MS },
+	];
+	/** As a date field writes it: local time, to the minute. */
+	let endsAt = $state('');
+	let top = $state(1);
+	const endsAtMs = $derived(endsAt ? new Date(endsAt).getTime() : NaN);
+
+	const toField = (ms: number) => new Date(ms - new Date(ms).getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+
+	function openTimer() {
+		endsAt = toField(timer?.at ?? Date.now() + 24 * HOUR_MS);
+		top = timer?.top ?? 1;
+		void show('timer');
+	}
 
 	/** The buttons of the last view are gone: the keyboard and the screen reader start again at the top. */
 	async function show(next: View) {
@@ -181,6 +211,12 @@
 		{/if}
 	</div>
 	<h1 bind:this={titleEl} tabindex="-1" dir="auto">{question.statement}</h1>
+	{#if timer}
+		<p class="question__timer">
+			<Icon name="clock" size={18} />
+			<span>{$tp('Ends {{time}}', { time: untilTime(timer.at, $lang) })}. {timer.top === 1 ? $t('The top solution will be accepted') : $tp('The top {{count}} solutions will be accepted', { count: timer.top })}</span>
+		</p>
+	{/if}
 	{#if !decision && (shown === 'rate' || shown === 'results')}
 		<div class="question__switch" role="group" aria-label={$t('What to show')}>
 			<button type="button" aria-pressed={shown === 'rate'} onclick={() => (view = 'rate')}>{$t('Rating')}</button>
@@ -256,6 +292,28 @@
 				<span class="choose__score choose__score--{result.level}" dir="ltr">{result.shown}</span>
 			</button>
 		{/each}
+	{:else if shown === 'timer'}
+		<form id="set-timer" class="timer" method="POST" action="?/timer" use:enhance={submit('rate')}>
+			<fieldset>
+				<legend>{$t('When will the discussion end?')}</legend>
+				<div class="timer__times">
+					{#each TIMES as { label, ms } (ms)}
+						<button type="button" class="btn" onclick={() => (endsAt = toField(Date.now() + ms))}>{$t(label)}</button>
+					{/each}
+				</div>
+				<input type="datetime-local" required aria-label={$t('Date and time')} bind:value={endsAt} />
+				<input type="hidden" name="at" value={Number.isFinite(endsAtMs) ? endsAtMs : ''} />
+			</fieldset>
+			<fieldset>
+				<legend>{$t('How many solutions will be accepted?')}</legend>
+				<div class="timer__top">
+					{#each TOP_COUNTS as count (count)}
+						<label><input type="radio" name="top" value={count} bind:group={top} />{count === 1 ? $t('The top solution') : $tp('The top {{count}} solutions', { count })}</label>
+					{/each}
+				</div>
+			</fieldset>
+			<p class="question__note">{$t('When the time comes, the solutions with the highest consensus are accepted and the group is told. Without solutions, the discussion stays open.')}</p>
+		</form>
 	{:else}
 		<form id="write-solution" method="POST" action={editing ? '?/edit' : '?/suggest'} use:enhance={submit('rate')}>
 			<label for="solution-text">{editing ? $t('Edit your suggestion') : $t('Your solution')}</label>
@@ -298,11 +356,27 @@
 			<button class="btn btn--wide btn--full" disabled={busy || pickedNow.length === 0}>{$t('End and tell the group')}</button>
 			<button type="button" class="btn btn--wide" onclick={() => show('results')}>{$t('Cancel')}</button>
 		</form>
-	{:else if shown === 'results' && data.mayDecide}
-		<button type="button" class="btn btn--wide btn--full" onclick={() => show('choose')}>{$t('Choose what is accepted')}</button>
-		<p class="question__only">{$t('Only the person who asked and admins see this button')}</p>
-	{:else if data.canPost}
-		<button type="button" class="btn btn--wide" onclick={() => write(null)}>{$t('Suggest my own solution')}</button>
+	{:else if shown === 'timer'}
+		<div class="question__two">
+			<button class="btn btn--wide btn--full" form="set-timer" disabled={busy || !Number.isFinite(endsAtMs)}>{$t('Set the timer')}</button>
+			<button type="button" class="btn btn--wide" onclick={() => show('rate')}>{$t('Cancel')}</button>
+		</div>
+		{#if timer}
+			<form method="POST" action="?/timer" use:enhance={submit('rate')}>
+				<button class="btn btn--wide btn--row" disabled={busy}>{$t('Turn off the timer')}</button>
+			</form>
+		{/if}
+	{:else}
+		{#if data.canPost && shown === 'rate'}
+			<button type="button" class="btn btn--wide" onclick={() => write(null)}>{$t('Suggest my own solution')}</button>
+		{/if}
+		{#if data.mayDecide}
+			<div class="question__two">
+				<button type="button" class="btn btn--wide btn--full" disabled={solutions.length === 0} onclick={() => show('choose')}>{$t('End the discussion')}</button>
+				<button type="button" class="btn btn--wide" onclick={openTimer}><Icon name="clock" size={20} />{timer ? $t('Change the timer') : $t('End automatically')}</button>
+			</div>
+			<p class="question__only">{$t('Only the person who asked and admins see these buttons')}</p>
+		{/if}
 	{/if}
 </footer>
 
@@ -358,6 +432,61 @@
 			text-overflow: ellipsis;
 			white-space: nowrap;
 		}
+	}
+	.question__timer {
+		display: flex;
+		align-items: flex-start;
+		gap: 6px;
+		margin-block: 0;
+		color: var(--question);
+		font-size: 0.94rem;
+		font-weight: 600;
+	}
+	.timer {
+		display: grid;
+		gap: var(--space-lg);
+
+		fieldset {
+			display: grid;
+			gap: 12px;
+			margin: 0;
+			padding: 0;
+			border: none;
+		}
+		legend {
+			margin-bottom: 10px;
+			padding: 0;
+			font-size: 1.1rem;
+			font-weight: 600;
+		}
+		input[type='datetime-local'] {
+			box-sizing: border-box;
+			width: 100%;
+			min-height: 50px;
+			padding: 0 14px;
+			border: 1px solid var(--border-strong);
+			border-radius: 14px;
+			background: var(--bg-card);
+			color: var(--text-body);
+			font: inherit;
+		}
+		label {
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			min-height: 44px;
+			cursor: pointer;
+		}
+		input[type='radio'] {
+			width: 20px;
+			height: 20px;
+			accent-color: var(--accent);
+		}
+	}
+	.timer__times {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
 	}
 	.question__switch {
 		display: grid;
@@ -464,6 +593,13 @@
 		text-decoration: none;
 		cursor: pointer;
 
+		&:disabled {
+			opacity: 0.5;
+			cursor: default;
+		}
+		&--row {
+			width: 100%;
+		}
 		&--wide {
 			min-height: 50px;
 			font-size: 1.0625rem;
