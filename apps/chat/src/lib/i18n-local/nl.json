@@ -331,5 +331,10 @@
   "{{count}} for": "{{count}} voor",
   "{{count}} in the middle": "{{count}} ertussenin",
   "{{count}} members rated": "{{count}} leden hebben beoordeeld",
-  "{{count}} solutions": "{{count}} oplossingen"
+  "{{count}} solutions": "{{count}} oplossingen",
+  "Reopen the discussion": "Discussie heropenen",
+  "The result will be removed from the chat, and everybody can suggest and rate again. The ratings are kept.": "Het resultaat verdwijnt uit de chat en iedereen kan weer voorstellen en beoordelen. De beoordelingen blijven bewaard.",
+  "You reopened the discussion \"{{question}}\"": "Je hebt de discussie \"{{question}}\" heropend",
+  "{{name}} reopened the discussion \"{{question}}\"": "{{name}} heeft de discussie \"{{question}}\" heropend",
+  "Only the person who asked and admins can reopen the discussion": "Alleen wie de vraag stelde en beheerders kunnen de discussie heropenen"
 }

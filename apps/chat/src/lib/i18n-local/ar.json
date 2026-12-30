@@ -331,5 +331,10 @@
   "{{count}} for": "{{count}} مع",
   "{{count}} in the middle": "{{count}} في الوسط",
   "{{count}} members rated": "عدد الأعضاء الذين قيّموا: {{count}}",
-  "{{count}} solutions": "عدد الحلول: {{count}}"
+  "{{count}} solutions": "عدد الحلول: {{count}}",
+  "Reopen the discussion": "إعادة فتح النقاش",
+  "The result will be removed from the chat, and everybody can suggest and rate again. The ratings are kept.": "ستُزال النتيجة من الدردشة، وسيتمكن الجميع من الاقتراح والتقييم من جديد. تبقى التقييمات محفوظة.",
+  "You reopened the discussion \"{{question}}\"": "أعدتَ فتح النقاش \"{{question}}\"",
+  "{{name}} reopened the discussion \"{{question}}\"": "أُعيد فتح النقاش \"{{question}}\" بواسطة {{name}}",
+  "Only the person who asked and admins can reopen the discussion": "يمكن فقط لمن طرح السؤال وللمشرفين إعادة فتح النقاش"
 }

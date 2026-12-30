@@ -1,6 +1,6 @@
 /**
  * Questions to a group (admin SDK, like every write): asking, suggesting and
- * changing a solution, rating, and ending with what was chosen.
+ * changing a solution, rating, ending with what was chosen, and opening again.
  * Spec: docs/ia/chat-groups-communities.md §22.
  */
 import { error } from '@sveltejs/kit';
@@ -26,7 +26,7 @@ import { slowModeOf, slowModePlace, waitsInSlowMode, type LastMessage } from '$l
 import { getStatement } from './conversation';
 import { adminDb } from './firebaseAdmin';
 import { readAccessOf } from './groups';
-import { tellDecided } from './questionNotices';
+import { takeBackDecided, tellDecided } from './questionNotices';
 import { writeInTurn } from './slowMode';
 import { refuseSuspended } from './suspensions';
 import { afterQuestion, countRating } from './withoutFunctions';
@@ -53,10 +53,16 @@ async function groupFor(user: SessionUser, groupId: string, may: 'post' | 'rate'
 	return { group, role, communityRole };
 }
 
-/** Read inside the transaction: it may have ended a moment ago. */
-async function openQuestion(tx: Transaction, groupId: string, questionId: string): Promise<GroupQuestion> {
+async function questionOf(tx: Transaction, groupId: string, questionId: string): Promise<GroupQuestion> {
 	const question = (await tx.get(statementRef(questionId))).data() as GroupQuestion | undefined;
 	if (!question || !isGroupQuestion(question) || question.parentId !== groupId) throw error(404, 'Question not found');
+
+	return question;
+}
+
+/** Read inside the transaction: it may have ended a moment ago. */
+async function openQuestion(tx: Transaction, groupId: string, questionId: string): Promise<GroupQuestion> {
+	const question = await questionOf(tx, groupId, questionId);
 	if (decisionOf(question)) throw error(409, 'This discussion has ended');
 
 	return question;
@@ -226,5 +232,33 @@ export async function decide(user: SessionUser, groupId: string, questionId: str
 	// It is stored by now: a failure here must not look as if it was not.
 	await tellDecided(group, ended.question, ended.decision, user.photoURL ?? null).catch((e) =>
 		console.error('[chat] group not told of the decision:', e instanceof Error ? e.message : e),
+	);
+}
+
+/**
+ * Opens an ended discussion again, with all its solutions and ratings. The result
+ * leaves the card. The group sees a grey line, and no notice is sent.
+ */
+export async function reopen(user: SessionUser, groupId: string, questionId: string): Promise<void> {
+	const { role, communityRole } = await groupFor(user, groupId, 'rate');
+
+	await adminDb.runTransaction(async (tx) => {
+		const question = await questionOf(tx, groupId, questionId);
+		if (!mayDecide(question, user.uid, role, communityRole)) throw error(403, 'Only the person who asked and admins can reopen the discussion');
+		// Somebody else was faster: it is open, as asked.
+		if (!decisionOf(question)) return;
+		const fresh = (await tx.get(statementRef(groupId))).data() as Statement | undefined;
+		if (!fresh) throw error(404, 'Group not found');
+
+		const now = Date.now();
+		const byName = user.displayName ?? 'Anonymous';
+		const event: GroupEvent = { id: getRandomUID(), kind: 'reopened', questionId, question: question.statement, byUid: user.uid, byName, at: now };
+		tx.update(statementRef(questionId), { chatDecision: FieldValue.delete(), lastUpdate: now });
+		tx.update(statementRef(groupId), { chatEvents: addEvent(eventsOf(fresh), event), lastUpdate: now });
+	});
+
+	// It is open by now: a failure here must not look as if it was not.
+	await takeBackDecided(questionId).catch((e) =>
+		console.error('[chat] old notices of the decision were not removed:', e instanceof Error ? e.message : e),
 	);
 }

@@ -331,5 +331,10 @@
   "{{count}} for": "{{count}} dafür",
   "{{count}} in the middle": "{{count}} in der Mitte",
   "{{count}} members rated": "{{count}} Mitglieder haben bewertet",
-  "{{count}} solutions": "{{count}} Lösungen"
+  "{{count}} solutions": "{{count}} Lösungen",
+  "Reopen the discussion": "Diskussion wieder öffnen",
+  "The result will be removed from the chat, and everybody can suggest and rate again. The ratings are kept.": "Das Ergebnis wird aus dem Chat entfernt, und alle können wieder vorschlagen und bewerten. Die Bewertungen bleiben erhalten.",
+  "You reopened the discussion \"{{question}}\"": "Du hast die Diskussion „{{question}}“ wieder geöffnet",
+  "{{name}} reopened the discussion \"{{question}}\"": "{{name}} hat die Diskussion „{{question}}“ wieder geöffnet",
+  "Only the person who asked and admins can reopen the discussion": "Nur wer gefragt hat und Admins können die Diskussion wieder öffnen"
 }

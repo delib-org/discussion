@@ -47,6 +47,7 @@ vi.mock('../firebaseAdmin', () => {
 		create: ({ path }: Ref, row: Row) => writes.push(() => db.set(path, row)),
 		set: ({ path }: Ref, row: Row) => writes.push(() => db.set(path, row)),
 		update: ({ path }: Ref, row: Row) => writes.push(() => update(path, row)),
+		delete: ({ path }: Ref) => writes.push(() => db.delete(path)),
 	});
 
 	return {
@@ -75,7 +76,7 @@ vi.mock('../firebaseAdmin', () => {
 });
 
 import type { Rating } from '$lib/groups/questions';
-import { askQuestion, decide, editSolution, rateSolution, suggestSolution } from '../groupQuestions';
+import { askQuestion, decide, editSolution, rateSolution, reopen, suggestSolution } from '../groupQuestions';
 import { groupScreenOf } from '../groups';
 
 const user = (uid: string) => ({ uid, displayName: uid, email: `${uid}@example.com`, photoURL: null });
@@ -213,6 +214,34 @@ describe('ending', () => {
 		await expect(decide(user('dana'), 'g', q, [])).rejects.toMatchObject({ status: 400 });
 		await expect(decide(user('dana'), 'g', q, ['g'])).rejects.toMatchObject({ status: 404 });
 		expect(doc(q).chatDecision).toBeUndefined();
+	});
+});
+
+describe('reopening', () => {
+	const notices = () => [...db.keys()].filter((path) => path.startsWith('inAppNotifications/'));
+
+	it('takes the result and its notices back, keeps the ratings, and lets it end again', async () => {
+		const id = await suggest('noa', 'Trees');
+		await rate('dana', id, 1);
+		await decide(user('dana'), 'g', q, [id]);
+		db.set('inAppNotifications/other', { parentId: q });
+		await reopen(user('dana'), 'g', q);
+		expect(doc(q).chatDecision).toBeUndefined();
+		expect(notices()).toEqual(['inAppNotifications/other']);
+		expect(doc('g').chatEvents).toMatchObject([{ kind: 'decided' }, { kind: 'reopened', questionId: q, byUid: 'dana' }]);
+		expect(doc(id).evaluation).toMatchObject({ numberOfEvaluators: 1 });
+		await rate('boss', id, 0.5);
+		await decide(user('boss'), 'g', q, [id]);
+		expect(doc(q).chatDecision).toMatchObject({ byUid: 'boss' });
+	});
+
+	it('is for whoever asked and for admins, and does nothing to an open one', async () => {
+		const id = await suggest('noa', 'Trees');
+		await decide(user('boss'), 'g', q, [id]);
+		await expect(reopen(user('noa'), 'g', q)).rejects.toMatchObject({ status: 403 });
+		await reopen(user('boss'), 'g', q);
+		await reopen(user('dana'), 'g', q);
+		expect(doc('g').chatEvents).toHaveLength(2);
 	});
 });
 

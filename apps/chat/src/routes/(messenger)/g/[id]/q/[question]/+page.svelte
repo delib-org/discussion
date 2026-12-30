@@ -43,6 +43,8 @@
 	let draft = $state('');
 	let several = $state(false);
 	let picked = $state<string[]>([]);
+	/** "Reopen" was pressed and waits for a second press: it takes the result away for everybody. */
+	let reopening = $state(false);
 	let busy = $state(false);
 	let error = $state('');
 	/** What was there when the screen opened: only that is in random order. */
@@ -83,6 +85,7 @@
 		draft = '';
 		picked = [];
 		several = false;
+		reopening = false;
 		error = '';
 		// Only a move to another question starts over, not new data for this one.
 		early = new Set(untrack(() => data.solutions).map((s) => s.statementId));
@@ -106,6 +109,7 @@
 	/** The buttons of the last view are gone: the keyboard and the screen reader start again at the top. */
 	async function show(next: View) {
 		view = next;
+		reopening = false;
 		error = '';
 		await tick();
 		// The text box takes the focus by itself.
@@ -128,6 +132,15 @@
 		if (!several) picked = [id];
 		else picked = pickedNow.includes(id) ? pickedNow.filter((p) => p !== id) : [...pickedNow, id];
 	}
+
+	/** What was chosen stays marked, for whoever only wants to change a part of it. */
+	const submitReopen: SubmitFunction = (input) => {
+		const before = decision?.chosen.map((c) => c.id) ?? [];
+		picked = before;
+		several = before.length > 1;
+
+		return submit('results')(input);
+	};
 
 	const submit =
 		(next: View): SubmitFunction =>
@@ -253,7 +266,18 @@
 <footer class="question__foot">
 	<SuspendedNote suspended={data.suspended} placeIds={[groupId, data.group.parentId]} />
 	{#if error}<p class="question__error" role="alert">{error}</p>{/if}
-	{#if decision}
+	{#if decision && reopening}
+		<p class="question__only">{$t('The result will be removed from the chat, and everybody can suggest and rate again. The ratings are kept.')}</p>
+		<form method="POST" action="?/reopen" class="question__two" use:enhance={submitReopen}>
+			<button class="btn btn--wide btn--full" disabled={busy}>{$t('Reopen the discussion')}</button>
+			<button type="button" class="btn btn--wide" onclick={() => show('results')}>{$t('Cancel')}</button>
+		</form>
+	{:else if decision && data.mayDecide}
+		<div class="question__two">
+			<a class="btn btn--wide" href={`/g/${groupId}`}>{$t('Back to the group')}</a>
+			<button type="button" class="btn btn--wide" onclick={() => (reopening = true)}>{$t('Reopen the discussion')}</button>
+		</div>
+	{:else if decision}
 		<a class="btn btn--wide" href={`/g/${groupId}`}>{$t('Back to the group')}</a>
 	{:else if shown === 'write'}
 		<div class="question__two">

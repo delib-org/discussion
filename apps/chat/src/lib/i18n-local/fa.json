@@ -331,5 +331,10 @@
   "{{count}} for": "{{count}} موافق",
   "{{count}} in the middle": "{{count}} میانه",
   "{{count}} members rated": "{{count}} عضو امتیاز داده‌اند",
-  "{{count}} solutions": "{{count}} راه‌حل"
+  "{{count}} solutions": "{{count}} راه‌حل",
+  "Reopen the discussion": "بازگشایی بحث",
+  "The result will be removed from the chat, and everybody can suggest and rate again. The ratings are kept.": "نتیجه از گفتگو حذف می‌شود و همه می‌توانند دوباره پیشنهاد و امتیاز بدهند. امتیازها حفظ می‌شوند.",
+  "You reopened the discussion \"{{question}}\"": "شما بحث «{{question}}» را دوباره باز کردید",
+  "{{name}} reopened the discussion \"{{question}}\"": "{{name}} بحث «{{question}}» را دوباره باز کرد",
+  "Only the person who asked and admins can reopen the discussion": "فقط پرسش‌کننده و مدیران می‌توانند بحث را دوباره باز کنند"
 }

@@ -29,10 +29,10 @@ export interface SlowModeEvent {
 	at: number;
 }
 
-/** A question to the group was ended, with what was chosen (`questions.ts`). */
-export interface DecidedEvent {
+/** A question to the group was ended, with what was chosen (`questions.ts`), or opened again. */
+export interface QuestionEvent {
 	id: string;
-	kind: 'decided';
+	kind: 'decided' | 'reopened';
 	questionId: string;
 	question: string;
 	byUid: string;
@@ -40,7 +40,7 @@ export interface DecidedEvent {
 	at: number;
 }
 
-export type GroupEvent = RenameEvent | SlowModeEvent | DecidedEvent;
+export type GroupEvent = RenameEvent | SlowModeEvent | QuestionEvent;
 
 /** A group's document with its grey lines. The field is this app's own, not in Freedi's types. */
 export type WithEvents = Statement & { chatEvents?: GroupEvent[] };
@@ -108,6 +108,12 @@ function slowModeText({ from, to }: SlowModeEvent, mine: boolean): string {
 		: '{{name}} changed slow mode: one message every {{time}}';
 }
 
+function questionText({ kind }: QuestionEvent, mine: boolean): string {
+	if (kind === 'reopened') return mine ? 'You reopened the discussion "{{question}}"' : '{{name}} reopened the discussion "{{question}}"';
+
+	return mine ? 'You ended the discussion "{{question}}"' : '{{name}} ended the discussion "{{question}}"';
+}
+
 /** The translation key and its parts for one line. `timeWords` says a number of seconds in the reader's language. */
 export function eventText(
 	event: GroupEvent,
@@ -118,11 +124,8 @@ export function eventText(
 	if (event.kind === 'slowMode') {
 		return { key: slowModeText(event, mine), params: { name: isolate(event.byName), time: timeWords(event.to) } };
 	}
-	if (event.kind === 'decided') {
-		return {
-			key: mine ? 'You ended the discussion "{{question}}"' : '{{name}} ended the discussion "{{question}}"',
-			params: { name: isolate(event.byName), question: isolate(event.question) },
-		};
+	if ('questionId' in event) {
+		return { key: questionText(event, mine), params: { name: isolate(event.byName), question: isolate(event.question) } };
 	}
 	const params = { name: isolate(event.byName), from: isolate(event.from), to: isolate(event.to) };
 	if (event.target === 'community') {

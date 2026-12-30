@@ -331,5 +331,10 @@
   "{{count}} for": "{{count}} בעד",
   "{{count}} in the middle": "{{count}} באמצע",
   "{{count}} members rated": "{{count}} חברים דירגו",
-  "{{count}} solutions": "{{count}} פתרונות"
+  "{{count}} solutions": "{{count}} פתרונות",
+  "Reopen the discussion": "לפתוח את הדיון מחדש",
+  "The result will be removed from the chat, and everybody can suggest and rate again. The ratings are kept.": "התוצאה תוסר מהצ׳אט, וכולם יוכלו שוב להציע ולדרג. הדירוגים נשמרים.",
+  "You reopened the discussion \"{{question}}\"": "פתחת מחדש את הדיון \"{{question}}\"",
+  "{{name}} reopened the discussion \"{{question}}\"": "הדיון \"{{question}}\" נפתח מחדש על ידי {{name}}",
+  "Only the person who asked and admins can reopen the discussion": "רק מי ששאל/ה ומנהלים יכולים לפתוח את הדיון מחדש"
 }

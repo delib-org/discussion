@@ -456,7 +456,7 @@
 				{#if item.kind === 'event'}
 					{@const line = eventText(item.event, data.uid, (seconds) => howLong(seconds, $lang, $t))}
 					<li class="conversation__day conversation__event">
-						{#if item.event.kind === 'decided'}
+						{#if item.event.kind === 'decided' || item.event.kind === 'reopened'}
 							{@const { questionId } = item.event}
 							<button type="button" onclick={() => showDecision(questionId)}>{$tp(line.key, line.params)}</button>
 						{:else}<span>{$tp(line.key, line.params)}</span>{/if}
