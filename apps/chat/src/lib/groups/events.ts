@@ -29,7 +29,18 @@ export interface SlowModeEvent {
 	at: number;
 }
 
-export type GroupEvent = RenameEvent | SlowModeEvent;
+/** A question to the group was ended, with what was chosen (`questions.ts`). */
+export interface DecidedEvent {
+	id: string;
+	kind: 'decided';
+	questionId: string;
+	question: string;
+	byUid: string;
+	byName: string;
+	at: number;
+}
+
+export type GroupEvent = RenameEvent | SlowModeEvent | DecidedEvent;
 
 /** A group's document with its grey lines. The field is this app's own, not in Freedi's types. */
 export type WithEvents = Statement & { chatEvents?: GroupEvent[] };
@@ -106,6 +117,12 @@ export function eventText(
 	const mine = event.byUid === myUid;
 	if (event.kind === 'slowMode') {
 		return { key: slowModeText(event, mine), params: { name: isolate(event.byName), time: timeWords(event.to) } };
+	}
+	if (event.kind === 'decided') {
+		return {
+			key: mine ? 'You ended the discussion "{{question}}"' : '{{name}} ended the discussion "{{question}}"',
+			params: { name: isolate(event.byName), question: isolate(event.question) },
+		};
 	}
 	const params = { name: isolate(event.byName), from: isolate(event.from), to: isolate(event.to) };
 	if (event.target === 'community') {

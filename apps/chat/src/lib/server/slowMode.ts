@@ -29,6 +29,7 @@ export async function lastMessageOf(uid: string, placeId: string): Promise<LastM
  * Stores a message with `write`, unless it comes too soon after the last one.
  * The check and the message are one transaction on the person's own record: of
  * two sent together, one waits for the other and is then refused.
+ * `write` may read more first: it is the same transaction.
  * `seconds` is 0 for who does not have to wait. They are remembered too, so that
  * slow mode counts at once when it is turned on.
  */
@@ -36,7 +37,7 @@ export async function writeInTurn(
 	uid: string,
 	placeId: string,
 	seconds: number,
-	write: (tx: Transaction) => void,
+	write: (tx: Transaction) => void | Promise<void>,
 ): Promise<number> {
 	const ref = lastRef(uid, placeId);
 
@@ -46,7 +47,7 @@ export async function writeInTurn(
 		if (last && waitLeft(last.at, seconds, now) > 0) {
 			throw error(429, { message: 'Slow mode is on. Wait before you send again.', lastMessage: { at: last.at, now } });
 		}
-		write(tx);
+		await write(tx);
 		const record: LastMessageRecord = { uid, placeId, at: now };
 		tx.set(ref, record);
 

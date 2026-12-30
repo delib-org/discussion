@@ -8,6 +8,7 @@
 	import { noticeLink } from '$lib/noticeLink';
 	import { noticeInWords } from '$lib/groups/hidden';
 	import { isMentionNotice } from '$lib/groups/mentions';
+	import { isDecidedNotice } from '$lib/groups/questions';
 	import { StatementType, type NotificationType } from '@freedi/shared-types';
 
 	let { notification: stored, onNavigate }: {
@@ -24,6 +25,7 @@
 	// A contribution-oriented label for what happened, by statement type.
 	const actionLabel = $derived.by(() => {
 		if (isMentionNotice(notification)) return $t('mentioned you');
+		if (isDecidedNotice(notification)) return $t('ended the discussion. Decided:');
 		switch (notification.statementType) {
 			case StatementType.option:
 				return $t('proposed an answer');

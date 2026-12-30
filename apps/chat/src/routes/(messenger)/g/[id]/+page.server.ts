@@ -2,6 +2,7 @@
 import { fail } from '@sveltejs/kit';
 import type { Actions } from './$types';
 import { joinWithCommunity, markSeen, sendGroupMessage } from '$lib/server/groupWrites';
+import { askQuestion } from '$lib/server/groupQuestions';
 import { membershipActions } from '$lib/server/membershipActions';
 import { parseMentions } from '$lib/groups/mentions';
 import { parseNewId } from '$lib/groups/pending';
@@ -44,6 +45,16 @@ export const actions: Actions = {
 		}
 
 		return { sent: true, lastMessage };
+	},
+	/** Ask the group a question that others answer with solutions. */
+	ask: async ({ request, locals, params, url }) => {
+		const user = requireUser(locals.user, url);
+		const text = String((await request.formData()).get('text') ?? '');
+		try {
+			return { asked: true, ...(await askQuestion(user, params.id, text)) };
+		} catch (e) {
+			return fail(statusOf(e), { error: messageOf(e, 'Failed to send'), ...lastMessageIn(e) });
+		}
 	},
 	/** Delete one of my own messages (the server checks it is mine). */
 	delete: async ({ request, locals, params, url }) => {

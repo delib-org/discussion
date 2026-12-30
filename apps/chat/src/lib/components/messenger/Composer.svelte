@@ -23,6 +23,7 @@
 		people = [],
 		disabled = false,
 		waiting = false,
+		onAsk,
 		inputEl = $bindable(),
 	}: {
 		text?: string;
@@ -34,6 +35,8 @@
 		disabled?: boolean;
 		/** Slow mode: I may write and save an edit, but not send a new message yet. */
 		waiting?: boolean;
+		/** Opens the window that asks the group a question. Without it there is no such button. */
+		onAsk?: () => void;
 		inputEl?: HTMLTextAreaElement;
 	} = $props();
 
@@ -228,6 +231,9 @@
 	</ul>
 {/if}
 <div class="composer">
+	{#if onAsk && !editing}
+		<button type="button" class="composer__ask" aria-label={$t('Ask the group a question')} title={$t('Ask the group a question')} onclick={onAsk}>?</button>
+	{/if}
 	<div class="composer__field">
 		{#if editing}
 			<div class="composer__reply composer__edit">
@@ -518,6 +524,22 @@
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
+	}
+	.composer__ask {
+		flex: none;
+		width: 46px;
+		height: 46px;
+		border: 1px solid var(--question-border);
+		border-radius: 50%;
+		background: var(--chat-bar);
+		color: var(--question);
+		font: 600 1.4rem/1 var(--font-label);
+		cursor: pointer;
+
+		&:focus-visible {
+			outline: 2px solid var(--question);
+			outline-offset: 2px;
+		}
 	}
 	.composer__send {
 		flex: none;

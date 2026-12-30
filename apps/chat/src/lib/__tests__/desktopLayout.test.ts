@@ -9,6 +9,7 @@ describe('paneKindOf', () => {
 		expect(paneKindOf('/(messenger)/g/[id]')).toBe('conversation');
 		expect(paneKindOf('/(messenger)/g/[id]/info')).toBe('conversation');
 		expect(paneKindOf('/(messenger)/g/[id]/b/[message]')).toBe('conversation');
+		expect(paneKindOf('/(messenger)/g/[id]/q/[question]')).toBe('conversation');
 	});
 
 	it('leaves other screens as one column', () => {

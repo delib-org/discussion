@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
-	import { afterNavigate } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { enhance } from '$app/forms';
 	import { Role, type Statement } from '@freedi/shared-types';
@@ -29,7 +29,9 @@
 	import { MessageReactions } from '$lib/groups/messageReactions.svelte';
 	import { MessageVotes } from '$lib/groups/messageVotes.svelte';
 	import VoteCount from '$lib/components/messenger/VoteCount.svelte';
-	import { branchPath } from '$lib/groups/model';
+	import { branchPath, isGroupQuestion, questionPath } from '$lib/groups/model';
+	import AskQuestion from '$lib/components/messenger/AskQuestion.svelte';
+	import QuestionCard from '$lib/components/messenger/QuestionCard.svelte';
 	import { goneText, mayHide } from '$lib/groups/hidden';
 	import ModerateMessage from '$lib/components/messenger/ModerateMessage.svelte';
 	import ReportDialog from '$lib/components/messenger/ReportDialog.svelte';
@@ -58,6 +60,7 @@
 	let polledReadUpTo = $state<number | null>(null);
 	let pending = $state<Statement[]>([]);
 	let replyTo = $state<Statement | null>(null);
+	let asking = $state(false);
 	let text = $state('');
 	let sending = $state(false);
 	let scrollEl: HTMLDivElement | undefined = $state();
@@ -168,10 +171,10 @@
 		scrollEl?.scrollTo({ top: scrollEl.scrollHeight, behavior: smooth ? 'smooth' : 'instant' });
 	}
 
-	/** The message whose branch I come back from: the conversation opens there. */
+	/** The message whose branch, or the question whose solutions, I come back from: the conversation opens there. */
 	let cameFrom: string | undefined;
 	afterNavigate(({ from }) => {
-		cameFrom = from?.params?.id === groupId ? from.params.message : undefined;
+		cameFrom = from?.params?.id === groupId ? (from.params.message ?? from.params.question) : undefined;
 		if (cameFrom) scrollToStart();
 	});
 
@@ -273,6 +276,7 @@
 		belowSince = null;
 		pending = [];
 		replyTo = null;
+		asking = false;
 		own.reset();
 		moderating = null;
 		reporting = null;
@@ -379,6 +383,12 @@
 		setTimeout(() => (highlighted = null), HIGHLIGHT_MS);
 	}
 
+	/** From the grey line to the card with what was decided, also when it is too old to be loaded here. */
+	function showDecision(questionId: string) {
+		if (document.getElementById(`m-${questionId}`)) jumpTo(questionId);
+		else void goto(questionPath(groupId, questionId));
+	}
+
 	/** Show my message at once with a clock; the server copy replaces it. */
 	function addPending(body: string, quoted: Statement | null, mentions: Mention[]): string {
 		const message = pendingMessage(data.group.statementId, body, data.uid, quoted, mentions);
@@ -445,7 +455,12 @@
 				{/if}
 				{#if item.kind === 'event'}
 					{@const line = eventText(item.event, data.uid, (seconds) => howLong(seconds, $lang, $t))}
-					<li class="conversation__day conversation__event"><span>{$tp(line.key, line.params)}</span></li>
+					<li class="conversation__day conversation__event">
+						{#if item.event.kind === 'decided'}
+							{@const { questionId } = item.event}
+							<button type="button" onclick={() => showDecision(questionId)}>{$tp(line.key, line.params)}</button>
+						{:else}<span>{$tp(line.key, line.params)}</span>{/if}
+					</li>
 				{:else}
 					{@const row = item.row}
 					{@const mine = row.message.creatorId === data.uid}
@@ -455,6 +470,9 @@
 						</li>
 					{/if}
 					<li class:conversation__item--highlight={highlighted === row.message.statementId}>
+						{#if isGroupQuestion(row.message)}
+						<QuestionCard question={row.message} {mine} href={questionPath(groupId, row.message.statementId)} />
+						{:else}
 						<MessageBubble
 							message={row.message}
 							{mine}
@@ -481,6 +499,7 @@
 						/>
 						{#if !goneText(row.message)}<VoteCount counts={votes.counts(row.message)} vote={votes.mine(row.message)} {mine} />{/if}
 						<BranchLink message={row.message} {mine} href={branchPath(groupId, row.message.statementId)} />
+						{/if}
 					</li>
 				{/if}
 			{/each}
@@ -509,6 +528,9 @@
 <DeleteMessage bind:message={own.deleting} />
 <ModerateMessage bind:message={moderating} {groupId} />
 <ReportDialog bind:target={reporting} />
+{#if data.canPost}
+	<AskQuestion bind:open={asking} {groupId} waiting={slow.left > 0} onanswer={(result) => slow.answered(result)} />
+{/if}
 
 <ReactionLayer
 	{reactions}
@@ -561,7 +583,7 @@
 				}}
 			>
 				<SlowModeNote seconds={slowSeconds} exempt={slowExempt} wait={slow} />
-				<Composer {people} bind:text bind:replyTo bind:editing={own.editing} bind:inputEl disabled={sending || own.saving} waiting={slow.left > 0 || (sending && myWait > 0)} />
+				<Composer {people} onAsk={() => (asking = true)} bind:text bind:replyTo bind:editing={own.editing} bind:inputEl disabled={sending || own.saving} waiting={slow.left > 0 || (sending && myWait > 0)} />
 			</form>
 		{:else if data.suspended}<!-- Said above. -->
 		{:else if data.isAnnouncements}
@@ -610,7 +632,19 @@
 			color: var(--text-muted);
 		}
 	}
-	.conversation__event span {
+	.conversation__event button {
+		padding: 4px 12px;
+		border: none;
+		border-radius: 8px;
+		background: var(--chat-chip);
+		box-shadow: var(--bubble-shadow);
+		color: var(--text-muted);
+		font: inherit;
+		font-size: 0.78rem;
+		text-decoration: underline;
+		cursor: pointer;
+	}
+	.conversation__event :is(span, button) {
 		max-width: 85%;
 		text-align: center;
 		overflow-wrap: anywhere;

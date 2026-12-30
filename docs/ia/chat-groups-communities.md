@@ -267,3 +267,20 @@ For a heated group, see the [PRD](../prd/13-slow-mode.md) (in Hebrew). Everybody
 - **The server decides** (`server/slowMode.ts`): the check and the message are one transaction, so of two sent together one is refused.
 - **Still open for the team:** whether admins wait, one wait for the group and its branches, which times, and naming the admin. `groups/slowMode.ts` says where to change each.
 - **Known limit:** as with suspending (§20), Freedi's rules know nothing of it, so somebody technical could still write straight to the database.
+
+## 22. A question with solutions (2026-12-30)
+
+Somebody asks the group, everybody suggests solutions and rates them, and in the end it is decided. The approved design: [canvas](https://claude.ai/artifact/21Xh25Rm5zXpojVTqFC2ej).
+
+- **Asking:** "?" beside the message box. Whoever may write in the group may ask; in Announcements only admins. The question stands as a card among the messages, counts as unread like a message, and in slow mode (§21) it is a message like any other. So is a solution.
+- **Its own screen,** `/g/<group>/q/<question>`, with "Rating" and "Results".
+- **Rating:** five faces, from -1 to 1 in steps of a half. The order of the solutions is random, another one for each person and always the same for them. What is suggested while the screen is open comes last. Nobody rates their own suggestion.
+- **Results** open after one's first rating, and show only what one rated or suggested, by consensus. The number is Freedi's consensus score (`calcAgreement`) times 100. "Opinions are split" when at least 30% are for and 30% against, from four ratings up.
+- **Changing a suggestion:** only its writer, until the discussion ends. The ratings stay and it is marked as edited.
+- **Ending:** whoever asked, or an admin, marks one or several solutions. They see all the scores then. After that nobody rates, suggests or edits, and everybody sees all the results. It cannot be opened again.
+- **The result is on the card itself,** in its place in the conversation, so that whoever scrolls the chat reads it without going in. A quiet grey line at the end of the chat says who ended the discussion, and leads to the card.
+- **Notices:** one for the question, as for any message, and one for the result, to whoever did not silence the group. A new solution is not told to the group.
+- **Stored** as Freedi's own data: a `question` under the group, an `option` under the question, a rating in `evaluations`. The option's `parents` has only the question, so that solutions do not make the group unread. This app's own fields on the question: `chatSolutions`, `chatRaters` and `chatDecision` (what was chosen, by whom, when). Not `isChosen` or `results`: Freedi's functions write those by themselves after each rating.
+- **Only questions asked in the chat** show as cards (`sourceApp: chat`). Those that the main app keeps in a group are left alone.
+- **The scores** are kept by Freedi's functions, or by `countRating` in `withoutFunctions.ts` on a developer's own project.
+- **Known limits:** hiding the scores is only a rule of the screen, as they are on the solution's document. Ratings are not anonymous: Freedi's rules let any signed-in person read them. A question or a solution cannot be deleted, hidden or reported yet. Search finds questions, but not solutions.

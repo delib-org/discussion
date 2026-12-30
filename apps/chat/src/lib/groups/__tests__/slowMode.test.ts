@@ -46,7 +46,7 @@ describe('slow mode', () => {
 		const all = Object.values(localDictionaries).map((dict) => of(dict ?? {}));
 		expect(all).toHaveLength(6);
 		for (const keys of all) expect(keys).toEqual(all[0]);
-		expect(all[0]).toHaveLength(14);
+		expect(all[0]).toHaveLength(15);
 	});
 });
 

@@ -8,7 +8,7 @@
  * every message would count twice.
  */
 import { FieldValue, type DocumentReference, type Transaction } from 'firebase-admin/firestore';
-import { Collections, StatementType, statementToSimpleStatement } from '@freedi/shared-types';
+import { Collections, StatementType, calcAgreement, statementToSimpleStatement } from '@freedi/shared-types';
 import type { Statement } from '@freedi/shared-types';
 import { env } from '$env/dynamic/private';
 import { subscriptionIdOf } from '$lib/groups/model';
@@ -44,6 +44,19 @@ export async function afterGroupMessage(message: Statement, tagged: Set<string>)
 	);
 }
 
+/** The group's count is raised by whoever asks (`groupQuestions.ts`): Freedi's functions leave questions out of it too. */
+export async function afterQuestion(question: Statement): Promise<void> {
+	if (!isOn()) return;
+	const now = Date.now();
+	await adminDb
+		.collection(Collections.statements)
+		.doc(question.parentId)
+		.update({ lastSubStatements: [statementToSimpleStatement(question)], lastChildUpdate: now, lastUpdate: now });
+	void pushGroupMessage(question).catch((e) =>
+		console.error('[chat] push failed:', e instanceof Error ? e.message : e),
+	);
+}
+
 /** Counted on the message only: a side talk leaves the group's own numbers alone. */
 export async function afterBranchReply(reply: Statement, root: Statement, tagged: Set<string>): Promise<void> {
 	if (!isOn()) return;
@@ -66,6 +79,32 @@ export function countVote(tx: Transaction, message: DocumentReference, before: n
 		'evaluation.numberOfProEvaluators': change((v) => Number(v > 0)),
 		'evaluation.numberOfConEvaluators': change((v) => Number(v < 0)),
 		'evaluation.sumEvaluations': change((v) => v),
+		lastUpdate: Date.now(),
+	});
+}
+
+/**
+ * The score Freedi's functions keep on a solution, in the transaction that read
+ * it and saves the rating. `before` is undefined for a first rating: 0 counts too.
+ */
+export function countRating(tx: Transaction, ref: DocumentReference, solution: Statement, before: number | undefined, after: number): void {
+	if (!isOn()) return;
+	const old: Partial<NonNullable<Statement['evaluation']>> = solution.evaluation ?? {};
+	const change = (part: (rating: number) => number) => part(after) - (before === undefined ? 0 : part(before));
+	const raters = (old.numberOfEvaluators ?? 0) + Number(before === undefined);
+	const sum = (old.sumEvaluations ?? 0) + change((r) => r);
+	const squares = (old.sumSquaredEvaluations ?? 0) + change((r) => r * r);
+	const agreement = calcAgreement(sum, squares, raters);
+	tx.update(ref, {
+		'evaluation.numberOfEvaluators': raters,
+		'evaluation.numberOfProEvaluators': (old.numberOfProEvaluators ?? 0) + change((r) => Number(r > 0)),
+		'evaluation.numberOfConEvaluators': (old.numberOfConEvaluators ?? 0) + change((r) => Number(r < 0)),
+		'evaluation.sumEvaluations': sum,
+		'evaluation.sumSquaredEvaluations': squares,
+		'evaluation.averageEvaluation': sum / raters,
+		'evaluation.agreement': agreement,
+		consensus: agreement,
+		totalEvaluators: raters,
 		lastUpdate: Date.now(),
 	});
 }
