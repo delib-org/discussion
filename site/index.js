@@ -7,6 +7,7 @@
  */
 import { Readable } from 'node:stream';
 import { onRequest } from 'firebase-functions/v2/https';
+import { onSchedule } from 'firebase-functions/v2/scheduler';
 
 // Behind Hosting the server sees an internal host name, and SvelteKit would
 // reject form posts as cross-site. Must be set before the handler loads.
@@ -45,5 +46,14 @@ export const chatTestSite = onRequest(
 			console.error('[chatTestSite] failed', error);
 			res.status(500).send('Internal Server Error');
 		}
+	},
+);
+
+/** Ends the questions whose timer ran out while nobody had them open (`/api/end-due`). */
+export const chatEndQuestions = onSchedule(
+	{ region: 'me-west1', schedule: 'every 5 minutes', memory: '256MiB', maxInstances: 1 },
+	async () => {
+		const res = await fetch(`${process.env.ORIGIN}/api/end-due`, { method: 'POST' });
+		if (!res.ok) throw new Error(`[chatEndQuestions] status ${res.status}`);
 	},
 );

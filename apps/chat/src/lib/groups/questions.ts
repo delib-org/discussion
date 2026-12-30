@@ -48,6 +48,28 @@ export interface Decision {
 	byUid: string;
 	byName: string;
 	at: number;
+	/** Its timer ended it. `by…` is then who set the timer. */
+	auto?: boolean;
+}
+
+/** When a question ends by itself, and how many of the best solutions are accepted then. */
+export interface Timer {
+	at: number;
+	top: number;
+	byUid: string;
+	byName: string;
+}
+
+export const TOP_COUNTS = [1, 2, 3] as const;
+const DAY_MS = 86_400_000;
+const MAX_TIMER_MS = 90 * DAY_MS;
+
+export function isTopCount(value: number): boolean {
+	return TOP_COUNTS.some((count) => count === value);
+}
+
+export function isTimerTime(at: number, now: number = Date.now()): boolean {
+	return Number.isFinite(at) && at > now && at <= now + MAX_TIMER_MS;
 }
 
 /**
@@ -62,12 +84,17 @@ export type GroupQuestion = Statement & {
 	/** How many people rated at least one solution. */
 	chatRaters?: number;
 	chatDecision?: Decision;
+	chatTimer?: Timer;
 	/** How many replies the message had when it became a question. They stay readable. */
 	chatReplies?: number;
 };
 
 export function decisionOf(question: Statement): Decision | null {
 	return (question as GroupQuestion).chatDecision ?? null;
+}
+
+export function timerOf(question: Statement): Timer | null {
+	return (question as GroupQuestion).chatTimer ?? null;
 }
 
 export function solutionCountOf(question: Statement): number {

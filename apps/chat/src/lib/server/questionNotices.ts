@@ -29,7 +29,8 @@ export async function takeBackDecided(questionId: string): Promise<void> {
 export async function tellDecided(group: Statement, question: Statement, decision: Decision, photoURL: string | null): Promise<void> {
 	const { statementId: questionId } = question;
 	const now = Date.now();
-	const members = (await othersIn(group.statementId, decision.byUid)).filter((sub) => (sub.mutedUntil ?? 0) <= now);
+	// Whoever set a timer did not see it end.
+	const members = (await othersIn(group.statementId, decision.auto ? '' : decision.byUid)).filter((sub) => (sub.mutedUntil ?? 0) <= now);
 	if (members.length === 0) return;
 	const settings = await settingsOf(members.map((sub) => sub.userId));
 	const text = decision.chosen.map((c) => c.text).join(' · ');

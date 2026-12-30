@@ -21,6 +21,7 @@ import {
 	mayDelete,
 	repliesBefore,
 	solutionCountOf,
+	timerOf,
 	type Decision,
 	type GroupQuestion,
 	type Rating,
@@ -39,7 +40,10 @@ import { refuseSuspended } from './suspensions';
 import { countRating } from './withoutFunctions';
 import type { SessionUser } from './writeActions';
 
-const statementRef = (id: string) => adminDb.collection(Collections.statements).doc(id);
+/** What `questionTimer.ts` has to end, and when. Only this server reads it. */
+export const DEADLINES = 'chatDeadlines';
+
+export const statementRef = (id: string) => adminDb.collection(Collections.statements).doc(id);
 const evaluations = () => adminDb.collection(Collections.evaluations);
 
 interface Place {
@@ -49,7 +53,7 @@ interface Place {
 }
 
 /** The group, once this person may do this in it. */
-async function groupFor(user: SessionUser, groupId: string, may: 'post' | 'rate'): Promise<Place> {
+export async function groupFor(user: SessionUser, groupId: string, may: 'post' | 'rate'): Promise<Place> {
 	const group = await getStatement(groupId);
 	if (!group || !isGroup(group) || group.hide) throw error(404, 'Group not found');
 	const { role, communityRole, readable } = await readAccessOf(group, group.parentId, user.uid);
@@ -68,9 +72,11 @@ async function questionOf(tx: Transaction, groupId: string, questionId: string):
 }
 
 /** Read inside the transaction: it may have ended a moment ago. */
-async function openQuestion(tx: Transaction, groupId: string, questionId: string): Promise<GroupQuestion> {
+export async function openQuestion(tx: Transaction, groupId: string, questionId: string): Promise<GroupQuestion> {
 	const question = await questionOf(tx, groupId, questionId);
-	if (decisionOf(question)) throw error(409, 'This discussion has ended');
+	// Past its time nobody changes the result any more, also when it is not written yet.
+	const timer = timerOf(question);
+	if (decisionOf(question) || (timer && timer.at <= Date.now())) throw error(409, 'This discussion has ended');
 
 	return question;
 }
@@ -249,6 +255,27 @@ export async function rateSolution(user: SessionUser, groupId: string, questionI
 	});
 }
 
+/** Inside a transaction, after its reads: writes what was chosen on the question, and a grey line in the group. */
+export function endIn(
+	tx: Transaction,
+	group: Statement,
+	question: Statement,
+	solutions: Statement[],
+	{ byUid, byName }: { byUid: string; byName: string },
+	auto = false,
+): Decision {
+	const { statementId: questionId } = question;
+	const now = Date.now();
+	const by = { byUid, byName, at: now, ...(auto && { auto }) };
+	const decision: Decision = { chosen: solutions.map((s) => ({ id: s.statementId, text: s.statement })), ...by };
+	const event: GroupEvent = { id: getRandomUID(), kind: 'decided', questionId, question: question.statement, ...by };
+	tx.update(statementRef(questionId), { chatDecision: decision, chatTimer: FieldValue.delete(), lastUpdate: now });
+	tx.update(statementRef(group.statementId), { chatEvents: addEvent(eventsOf(group), event), lastUpdate: now });
+	tx.delete(adminDb.collection(DEADLINES).doc(questionId));
+
+	return decision;
+}
+
 /** Ends the discussion with these solutions, and tells the group. */
 export async function decide(user: SessionUser, groupId: string, questionId: string, solutionIds: string[]): Promise<void> {
 	const ids = [...new Set(solutionIds)];
@@ -263,17 +290,7 @@ export async function decide(user: SessionUser, groupId: string, questionId: str
 		const fresh = (await tx.get(statementRef(groupId))).data() as Statement | undefined;
 		if (!fresh) throw error(404, 'Group not found');
 
-		const now = Date.now();
-		const byName = user.displayName ?? 'Anonymous';
-		const decision: Decision = {
-			chosen: solutions.map((s) => ({ id: s.statementId, text: s.statement })),
-			byUid: user.uid,
-			byName,
-			at: now,
-		};
-		const event: GroupEvent = { id: getRandomUID(), kind: 'decided', questionId, question: question.statement, byUid: user.uid, byName, at: now };
-		tx.update(statementRef(questionId), { chatDecision: decision, lastUpdate: now });
-		tx.update(statementRef(groupId), { chatEvents: addEvent(eventsOf(fresh), event), lastUpdate: now });
+		const decision = endIn(tx, fresh, question, solutions, { byUid: user.uid, byName: user.displayName ?? 'Anonymous' });
 
 		return { question, decision };
 	});
@@ -340,12 +357,13 @@ export async function deleteQuestion(user: SessionUser, groupId: string, questio
 			// The number under a message: its replies, without the solutions.
 			descendantMessageCount: repliesBefore(question),
 			...Object.fromEntries(
-				['description', 'editedAt', 'reactions', 'mentions', 'replyTo', 'chatSolutions', 'chatOthersSolutions', 'chatRaters', 'chatReplies', 'chatDecision'].map(
+				['description', 'editedAt', 'reactions', 'mentions', 'replyTo', 'chatSolutions', 'chatOthersSolutions', 'chatRaters', 'chatReplies', 'chatDecision', 'chatTimer'].map(
 					(field) => [field, FieldValue.delete()],
 				),
 			),
 		});
 		for (const { statementId } of solutions) tx.update(statementRef(statementId), { statement: '', hide: true, deletedAt: now, lastUpdate: now });
+		tx.delete(adminDb.collection(DEADLINES).doc(questionId));
 		tx.update(statementRef(groupId), {
 			chatEvents: eventsOf(group).filter((e) => !('questionId' in e && e.questionId === questionId)),
 			lastUpdate: now,

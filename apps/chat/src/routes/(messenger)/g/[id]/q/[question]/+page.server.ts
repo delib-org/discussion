@@ -3,6 +3,7 @@ import { fail, type RequestEvent } from '@sveltejs/kit';
 import type { Actions } from './$types';
 import { messageOf, statusOf } from '$lib/server/groupForms';
 import { decide, deleteQuestion, editSolution, reopen, suggestSolution } from '$lib/server/groupQuestions';
+import { setTimer } from '$lib/server/questionTimer';
 import { requireUser } from '$lib/server/requireUser';
 import type { SessionUser } from '$lib/server/writeActions';
 
@@ -49,6 +50,14 @@ export const actions: Actions = {
 			await reopen(user, event.params.id, event.params.question);
 
 			return { reopened: true };
+		}),
+	/** Without a time it turns the timer off. */
+	timer: (event) =>
+		submit(event, 'Failed to save', async (user, form) => {
+			const at = form.get('at');
+			await setTimer(user, event.params.id, event.params.question, at ? { at: Number(at), top: Number(form.get('top')) } : null);
+
+			return { timer: true };
 		}),
 	remove: (event) =>
 		submit(event, 'Failed to delete', async (user) => {
