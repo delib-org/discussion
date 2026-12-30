@@ -7,16 +7,18 @@
 	import { tick, untrack } from 'svelte';
 	import type { SubmitFunction } from '@sveltejs/kit';
 	import { enhance } from '$app/forms';
+	import { goto } from '$app/navigation';
 	import type { Statement } from '@freedi/shared-types';
 	import type { PageData } from './$types';
 	import { t, tp } from '$lib/i18n';
 	import { updateScreen } from '$lib/screens';
-	import { isAnnouncements } from '$lib/groups/model';
+	import { isAnnouncements, isGroupQuestion } from '$lib/groups/model';
 	import {
 		MAX_SOLUTION_LENGTH,
 		byConsensus,
 		decisionOf,
 		inRandomOrder,
+		mayDelete,
 		mayOpenResults,
 		maySeeResult,
 		raterCountOf,
@@ -27,6 +29,7 @@
 	import { SolutionRatings } from '$lib/groups/solutionRatings.svelte';
 	import { watchGroups } from '$lib/groups/watchGroups';
 	import Icon from '$lib/components/messenger/Icon.svelte';
+	import DeleteQuestion from '$lib/components/messenger/DeleteQuestion.svelte';
 	import FaceRating from '$lib/components/messenger/FaceRating.svelte';
 	import SolutionResult from '$lib/components/messenger/SolutionResult.svelte';
 	import SuspendedNote from '$lib/components/messenger/SuspendedNote.svelte';
@@ -96,6 +99,8 @@
 		});
 		const stopQuestion = watchGroups([id], (_, next) => {
 			if (!next) return;
+			// Whoever asked deleted it.
+			if (!isGroupQuestion(next)) return void goto(`/g/${groupId}`, { replaceState: true });
 			liveQuestion = next;
 			updateScreen(`q/${id}`, (screen) => ({ ...screen, question: next }));
 		});
@@ -166,10 +171,15 @@
 </svelte:head>
 
 <header class="question__head">
-	<a class="question__back" href={`/g/${groupId}`}>
-		<Icon name="back" flipInRtl />
-		<span>{groupName}</span>
-	</a>
+	<div class="question__top">
+		<a class="question__back" href={`/g/${groupId}`}>
+			<Icon name="back" flipInRtl />
+			<span>{groupName}</span>
+		</a>
+		{#if data.canPost && mayDelete(question, solutions, data.uid)}
+			<DeleteQuestion {groupId} {questionId} hasSolutions={solutions.length > 0} ondeleted={() => goto(`/g/${groupId}`, { replaceState: true })} />
+		{/if}
+	</div>
 	<h1 bind:this={titleEl} tabindex="-1" dir="auto">{question.statement}</h1>
 	{#if !decision && (shown === 'rate' || shown === 'results')}
 		<div class="question__switch" role="group" aria-label={$t('What to show')}>
@@ -327,7 +337,14 @@
 			}
 		}
 	}
+	.question__top {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-md);
+	}
 	.question__back {
+		min-width: 0;
 		display: flex;
 		align-items: center;
 		gap: 6px;

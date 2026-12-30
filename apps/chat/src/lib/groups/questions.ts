@@ -57,6 +57,8 @@ export interface Decision {
  */
 export type GroupQuestion = Statement & {
 	chatSolutions?: number;
+	/** Those of them that whoever asked did not write. */
+	chatOthersSolutions?: number;
 	/** How many people rated at least one solution. */
 	chatRaters?: number;
 	chatDecision?: Decision;
@@ -70,6 +72,11 @@ export function decisionOf(question: Statement): Decision | null {
 
 export function solutionCountOf(question: Statement): number {
 	return (question as GroupQuestion).chatSolutions ?? 0;
+}
+
+/** A question from before this was counted: any solution may be of somebody else. */
+export function othersSolutionCountOf(question: Statement): number {
+	return (question as GroupQuestion).chatOthersSolutions ?? solutionCountOf(question);
 }
 
 export function repliesBefore(question: Statement): number {
@@ -194,6 +201,11 @@ export function mayOpenResults(solutions: Pick<Statement, 'statementId' | 'creat
 /** A person sees the result of what they rated, and of what they suggested. */
 export function maySeeResult(solution: Pick<Statement, 'statementId' | 'creatorId'>, uid: string, ratings: Ratings): boolean {
 	return solution.creatorId === uid || solution.statementId in ratings;
+}
+
+/** Whoever asked may take it back, while nobody else has suggested anything. */
+export function mayDelete(question: Pick<Statement, 'creatorId'>, solutions: Pick<Statement, 'creatorId'>[], uid: string): boolean {
+	return question.creatorId === uid && toRate(solutions, uid).length === 0;
 }
 
 /** Whoever asked, and the admins, choose what is accepted. */

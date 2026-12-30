@@ -5,10 +5,22 @@
 <script lang="ts">
 	import type { Statement } from '@freedi/shared-types';
 	import { t, tp } from '$lib/i18n';
-	import { decisionOf, raterCountOf, solutionCountOf } from '$lib/groups/questions';
+	import { decisionOf, othersSolutionCountOf, raterCountOf, solutionCountOf } from '$lib/groups/questions';
+	import DeleteQuestion from './DeleteQuestion.svelte';
 	import ChosenSolutions from './ChosenSolutions.svelte';
 
-	let { question, mine, href }: { question: Statement; mine: boolean; href: string } = $props();
+	let {
+		question,
+		mine,
+		canDelete = false,
+		href,
+	}: {
+		question: Statement;
+		mine: boolean;
+		/** I may write here. The card itself looks whether it is mine and nobody else suggested anything. */
+		canDelete?: boolean;
+		href: string;
+	} = $props();
 
 	const decision = $derived(decisionOf(question));
 	const solutions = $derived(solutionCountOf(question));
@@ -43,6 +55,11 @@
 		<div class="question-card__foot">
 			<span>{ratedText}</span>
 			<a {href}>{$t('Open the discussion')}</a>
+		</div>
+	{/if}
+	{#if canDelete && mine && othersSolutionCountOf(question) === 0}
+		<div class="question-card__delete">
+			<DeleteQuestion groupId={question.parentId} questionId={question.statementId} hasSolutions={solutions > 0} />
 		</div>
 	{/if}
 </article>
@@ -100,6 +117,11 @@
 		font-size: 1.0625rem;
 		font-weight: 600;
 		text-decoration: none;
+	}
+	.question-card__delete {
+		display: grid;
+		justify-items: center;
+		border-top: 1px solid var(--chat-divider);
 	}
 	.question-card__decided {
 		display: grid;

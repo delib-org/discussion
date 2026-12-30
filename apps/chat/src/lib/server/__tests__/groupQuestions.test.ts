@@ -76,7 +76,7 @@ vi.mock('../firebaseAdmin', () => {
 });
 
 import type { Rating } from '$lib/groups/questions';
-import { decide, editSolution, rateSolution, reopen, suggestSolution, turnIntoQuestion } from '../groupQuestions';
+import { decide, deleteQuestion, editSolution, rateSolution, reopen, suggestSolution, turnIntoQuestion } from '../groupQuestions';
 import { groupScreenOf } from '../groups';
 
 const user = (uid: string) => ({ uid, displayName: uid, email: `${uid}@example.com`, photoURL: null });
@@ -283,6 +283,37 @@ describe('reopening', () => {
 		await reopen(user('boss'), 'g', q);
 		await reopen(user('dana'), 'g', q);
 		expect(doc('g').chatEvents).toHaveLength(2);
+	});
+});
+
+describe('deleting', () => {
+	it('takes an empty question back: a deleted message in its place, with its replies', async () => {
+		db.set('statements/g', { ...doc('g'), lastSubStatements: [{ statementId: 'm', statement: 'Trees?' }] });
+		await turnIntoQuestion(user('noa'), 'g', say('m', 'noa', 'Trees?', { descendantMessageCount: 2 }));
+		await deleteQuestion(user('noa'), 'g', 'm');
+		expect(doc('m')).toMatchObject({ statementType: 'statement', statement: '', deletedAt: expect.any(Number), descendantMessageCount: 2 });
+		expect(doc('g')).toMatchObject({ chatEvents: [], lastSubStatements: [] });
+		expect(await groupScreenOf('m')).toBe('/g/g/b/m');
+	});
+
+	it('takes my own solutions with it, and the words out of notices and quotes', async () => {
+		const id = await suggest('dana', 'Trees');
+		await rate('noa', id, 1);
+		await decide(user('dana'), 'g', q, [id]);
+		say('quote', 'noa', 'Yes', { replyTo: { statementId: q, statement: 'How do we' } });
+		await deleteQuestion(user('dana'), 'g', q);
+		expect(doc(id)).toMatchObject({ statement: '', hide: true });
+		expect([...db.keys()].filter((path) => path.startsWith('inAppNotifications/'))).toEqual([]);
+		expect(JSON.stringify([doc('g'), doc(q), doc('quote')])).not.toContain('How do we');
+		await expect(rate('noa', id, 0)).rejects.toMatchObject({ status: 404 });
+	});
+
+	it('is refused once somebody else suggested something, and to anybody else', async () => {
+		await expect(deleteQuestion(user('boss'), 'g', q)).rejects.toMatchObject({ status: 403 });
+		await suggest('dana', 'Trees');
+		await suggest('noa', 'Benches');
+		await expect(deleteQuestion(user('dana'), 'g', q)).rejects.toMatchObject({ status: 409 });
+		expect(doc(q)).toMatchObject({ statementType: 'question', chatSolutions: 2, chatOthersSolutions: 1 });
 	});
 });
 

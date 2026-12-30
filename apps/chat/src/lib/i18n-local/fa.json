@@ -339,5 +339,11 @@
   "{{name}} turned a message into a question: \"{{question}}\"": "{{name}} پیامی را به پرسش تبدیل کرد: «{{question}}»",
   "This message became a question. New ideas go there, as solutions.": "این پیام به پرسش تبدیل شد. ایده‌های تازه آنجا به‌عنوان راه‌حل اضافه می‌شوند.",
   "Go to the question": "رفتن به پرسش",
-  "Only the person who wrote it and admins can turn a message into a question": "فقط نویسندهٔ پیام و مدیران می‌توانند آن را به پرسش تبدیل کنند"
+  "Only the person who wrote it and admins can turn a message into a question": "فقط نویسندهٔ پیام و مدیران می‌توانند آن را به پرسش تبدیل کنند",
+  "Delete the question": "حذف پرسش",
+  "Delete this question?": "این پرسش حذف شود؟",
+  "Your solutions will be deleted with it.": "راه‌حل‌های شما همراه آن حذف می‌شوند.",
+  "You can only delete your own question": "فقط می‌توانید پرسش خودتان را حذف کنید",
+  "Others have suggested solutions, so the question cannot be deleted": "دیگران راه‌حل پیشنهاد داده‌اند، بنابراین پرسش را نمی‌توان حذف کرد",
+  "Failed to delete": "حذف انجام نشد"
 }

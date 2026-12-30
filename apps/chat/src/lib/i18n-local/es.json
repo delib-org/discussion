@@ -339,5 +339,11 @@
   "{{name}} turned a message into a question: \"{{question}}\"": "{{name}} ha convertido un mensaje en pregunta: \"{{question}}\"",
   "This message became a question. New ideas go there, as solutions.": "Este mensaje se convirtió en una pregunta. Las ideas nuevas se añaden allí, como soluciones.",
   "Go to the question": "Ir a la pregunta",
-  "Only the person who wrote it and admins can turn a message into a question": "Solo quien escribió el mensaje y los administradores pueden convertirlo en pregunta"
+  "Only the person who wrote it and admins can turn a message into a question": "Solo quien escribió el mensaje y los administradores pueden convertirlo en pregunta",
+  "Delete the question": "Eliminar la pregunta",
+  "Delete this question?": "¿Eliminar esta pregunta?",
+  "Your solutions will be deleted with it.": "Tus soluciones se eliminarán con ella.",
+  "You can only delete your own question": "Solo puedes eliminar tu propia pregunta",
+  "Others have suggested solutions, so the question cannot be deleted": "Otras personas han propuesto soluciones, así que la pregunta no se puede eliminar",
+  "Failed to delete": "No se pudo eliminar"
 }

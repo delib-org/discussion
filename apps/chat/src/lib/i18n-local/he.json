@@ -339,5 +339,11 @@
   "{{name}} turned a message into a question: \"{{question}}\"": "הודעה הפכה לשאלה על ידי {{name}}: \"{{question}}\"",
   "This message became a question. New ideas go there, as solutions.": "ההודעה הזאת הפכה לשאלה. רעיונות חדשים מוסיפים שם, כפתרונות.",
   "Go to the question": "מעבר לשאלה",
-  "Only the person who wrote it and admins can turn a message into a question": "רק מי שכתב/ה את ההודעה ומנהלים יכולים להפוך אותה לשאלה"
+  "Only the person who wrote it and admins can turn a message into a question": "רק מי שכתב/ה את ההודעה ומנהלים יכולים להפוך אותה לשאלה",
+  "Delete the question": "מחיקת השאלה",
+  "Delete this question?": "למחוק את השאלה?",
+  "Your solutions will be deleted with it.": "הפתרונות שלך יימחקו יחד איתה.",
+  "You can only delete your own question": "אפשר למחוק רק שאלה שלך",
+  "Others have suggested solutions, so the question cannot be deleted": "אחרים כבר הציעו פתרונות, ולכן אי אפשר למחוק את השאלה",
+  "Failed to delete": "המחיקה נכשלה"
 }
