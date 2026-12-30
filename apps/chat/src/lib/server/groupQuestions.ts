@@ -146,6 +146,7 @@ export async function turnIntoQuestion(user: SessionUser, groupId: string, messa
 			description: FieldValue.delete(),
 			sourceApp: SourceApp.CHAT,
 			chatSolutions: 0,
+			chatOthersSolutions: 0,
 			chatRaters: 0,
 			chatReplies: message.descendantMessageCount ?? 0,
 			lastUpdate: now,
@@ -209,6 +210,7 @@ export async function suggestSolution(user: SessionUser, groupId: string, questi
 		tx.create(statementRef(solution.statementId), solution);
 		tx.update(statementRef(questionId), {
 			chatSolutions: FieldValue.increment(1),
+			...(question.creatorId !== user.uid && { chatOthersSolutions: FieldValue.increment(1) }),
 			...(!isRater && { chatRaters: FieldValue.increment(1) }),
 		});
 		saveRating(tx, user, questionId, solution.statementId, OWN_RATING);
@@ -338,7 +340,7 @@ export async function deleteQuestion(user: SessionUser, groupId: string, questio
 			// The number under a message: its replies, without the solutions.
 			descendantMessageCount: repliesBefore(question),
 			...Object.fromEntries(
-				['description', 'editedAt', 'reactions', 'mentions', 'replyTo', 'chatSolutions', 'chatRaters', 'chatReplies', 'chatDecision'].map(
+				['description', 'editedAt', 'reactions', 'mentions', 'replyTo', 'chatSolutions', 'chatOthersSolutions', 'chatRaters', 'chatReplies', 'chatDecision'].map(
 					(field) => [field, FieldValue.delete()],
 				),
 			),

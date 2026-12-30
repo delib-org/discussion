@@ -57,6 +57,8 @@ export interface Decision {
  */
 export type GroupQuestion = Statement & {
 	chatSolutions?: number;
+	/** Those of them that whoever asked did not write. */
+	chatOthersSolutions?: number;
 	/** How many people rated at least one solution. */
 	chatRaters?: number;
 	chatDecision?: Decision;
@@ -70,6 +72,11 @@ export function decisionOf(question: Statement): Decision | null {
 
 export function solutionCountOf(question: Statement): number {
 	return (question as GroupQuestion).chatSolutions ?? 0;
+}
+
+/** A question from before this was counted: any solution may be of somebody else. */
+export function othersSolutionCountOf(question: Statement): number {
+	return (question as GroupQuestion).chatOthersSolutions ?? solutionCountOf(question);
 }
 
 export function repliesBefore(question: Statement): number {

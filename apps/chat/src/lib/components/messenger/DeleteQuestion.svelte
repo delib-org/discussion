@@ -1,28 +1,34 @@
-<!-- "Delete the question", asked once more in a window, through the page's `?/remove`. -->
+<!-- "Delete the question", asked once more in a window, through the question's own `?/remove`. On its screen and on its card. -->
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { goto } from '$app/navigation';
+	import { questionPath } from '$lib/groups/model';
 	import { t } from '$lib/i18n';
 	import Icon from './Icon.svelte';
 
-	let { groupId, hasSolutions }: { groupId: string; hasSolutions: boolean } = $props();
+	let {
+		groupId,
+		questionId,
+		hasSolutions,
+		ondeleted,
+	}: { groupId: string; questionId: string; hasSolutions: boolean; ondeleted?: () => unknown } = $props();
 
-	let dialog: HTMLDialogElement;
+	let dialog: HTMLDialogElement | undefined = $state();
+	const titleId = $derived(`delete-${questionId}`);
 	let busy = $state(false);
 	let error = $state('');
 
 	function ask() {
 		error = '';
-		dialog.showModal();
+		dialog?.showModal();
 	}
 </script>
 
 <button type="button" class="delete" onclick={ask}><Icon name="trash" size={18} />{$t('Delete the question')}</button>
 
-<dialog bind:this={dialog} class="dialog" aria-labelledby="delete-question">
+<dialog bind:this={dialog} class="dialog" aria-labelledby={titleId}>
 	<form
 		method="POST"
-		action="?/remove"
+		action={`${questionPath(groupId, questionId)}?/remove`}
 		use:enhance={({ cancel }) => {
 			if (busy) return cancel();
 			busy = true;
@@ -30,17 +36,20 @@
 
 			return async ({ result }) => {
 				busy = false;
-				if (result.type === 'success') await goto(`/g/${groupId}`, { replaceState: true });
+				if (result.type === 'success') {
+					dialog?.close();
+					await ondeleted?.();
+				}
 				else if (result.type === 'failure') error = $t(String(result.data?.error ?? 'Failed to delete'));
 				else error = $t('Failed to delete');
 			};
 		}}
 	>
-		<h2 id="delete-question">{$t('Delete this question?')}</h2>
+		<h2 id={titleId}>{$t('Delete this question?')}</h2>
 		{#if hasSolutions}<p class="dialog__note">{$t('Your solutions will be deleted with it.')}</p>{/if}
 		{#if error}<p class="dialog__error" role="alert">{error}</p>{/if}
 		<div class="dialog__buttons">
-			<button type="button" onclick={() => dialog.close()}>{$t('Cancel')}</button>
+			<button type="button" onclick={() => dialog?.close()}>{$t('Cancel')}</button>
 			<button class="dialog__danger" disabled={busy}>{$t('Delete')}</button>
 		</div>
 	</form>

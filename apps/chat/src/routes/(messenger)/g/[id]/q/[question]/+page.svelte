@@ -177,7 +177,7 @@
 			<span>{groupName}</span>
 		</a>
 		{#if data.canPost && mayDelete(question, solutions, data.uid)}
-			<DeleteQuestion {groupId} hasSolutions={solutions.length > 0} />
+			<DeleteQuestion {groupId} {questionId} hasSolutions={solutions.length > 0} ondeleted={() => goto(`/g/${groupId}`, { replaceState: true })} />
 		{/if}
 	</div>
 	<h1 bind:this={titleEl} tabindex="-1" dir="auto">{question.statement}</h1>

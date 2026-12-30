@@ -475,7 +475,7 @@
 					{/if}
 					<li class:conversation__item--highlight={highlighted === row.message.statementId}>
 						{#if isGroupQuestion(row.message)}
-						<QuestionCard question={row.message} {mine} href={questionPath(groupId, row.message.statementId)} />
+						<QuestionCard question={row.message} {mine} canDelete={data.canPost} href={questionPath(groupId, row.message.statementId)} />
 						{:else}
 						<MessageBubble
 							message={row.message}

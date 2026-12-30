@@ -313,7 +313,7 @@ describe('deleting', () => {
 		await suggest('dana', 'Trees');
 		await suggest('noa', 'Benches');
 		await expect(deleteQuestion(user('dana'), 'g', q)).rejects.toMatchObject({ status: 409 });
-		expect(doc(q)).toMatchObject({ statementType: 'question', chatSolutions: 2 });
+		expect(doc(q)).toMatchObject({ statementType: 'question', chatSolutions: 2, chatOthersSolutions: 1 });
 	});
 });
 
