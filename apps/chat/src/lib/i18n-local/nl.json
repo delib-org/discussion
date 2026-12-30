@@ -339,5 +339,11 @@
   "{{name}} turned a message into a question: \"{{question}}\"": "{{name}} heeft een bericht omgezet in een vraag: \"{{question}}\"",
   "This message became a question. New ideas go there, as solutions.": "Dit bericht is een vraag geworden. Nieuwe ideeën komen daar, als oplossingen.",
   "Go to the question": "Naar de vraag",
-  "Only the person who wrote it and admins can turn a message into a question": "Alleen wie het bericht schreef en beheerders kunnen het omzetten in een vraag"
+  "Only the person who wrote it and admins can turn a message into a question": "Alleen wie het bericht schreef en beheerders kunnen het omzetten in een vraag",
+  "Delete the question": "Vraag verwijderen",
+  "Delete this question?": "Deze vraag verwijderen?",
+  "Your solutions will be deleted with it.": "Je oplossingen worden ook verwijderd.",
+  "You can only delete your own question": "Je kunt alleen je eigen vraag verwijderen",
+  "Others have suggested solutions, so the question cannot be deleted": "Anderen hebben oplossingen voorgesteld, dus de vraag kan niet worden verwijderd",
+  "Failed to delete": "Verwijderen mislukt"
 }

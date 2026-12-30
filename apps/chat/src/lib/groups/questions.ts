@@ -196,6 +196,11 @@ export function maySeeResult(solution: Pick<Statement, 'statementId' | 'creatorI
 	return solution.creatorId === uid || solution.statementId in ratings;
 }
 
+/** Whoever asked may take it back, while nobody else has suggested anything. */
+export function mayDelete(question: Pick<Statement, 'creatorId'>, solutions: Pick<Statement, 'creatorId'>[], uid: string): boolean {
+	return question.creatorId === uid && toRate(solutions, uid).length === 0;
+}
+
 /** Whoever asked, and the admins, choose what is accepted. */
 export function mayDecide(question: Pick<Statement, 'creatorId'>, uid: string, role: Role | null, communityRole: Role | null): boolean {
 	return canReact(role, communityRole) && (question.creatorId === uid || canManage(role, communityRole));

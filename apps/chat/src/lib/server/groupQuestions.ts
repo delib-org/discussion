@@ -1,6 +1,6 @@
 /**
  * Questions to a group (admin SDK, like every write): making one of a message, suggesting and
- * changing a solution, rating, ending with what was chosen, and opening again.
+ * changing a solution, rating, ending with what was chosen, opening again, and deleting.
  * Spec: docs/ia/chat-groups-communities.md §22.
  */
 import { error } from '@sveltejs/kit';
@@ -18,6 +18,8 @@ import {
 	decisionOf,
 	isSolution,
 	mayDecide,
+	mayDelete,
+	repliesBefore,
 	solutionCountOf,
 	type Decision,
 	type GroupQuestion,
@@ -30,7 +32,7 @@ import { getStatement } from './conversation';
 import { adminDb } from './firebaseAdmin';
 import { readAccessOf } from './groups';
 import { readParagraphs } from './messageBody';
-import { HIDDEN } from './messageEdit';
+import { HIDDEN, setCopies } from './messageEdit';
 import { takeBackDecided, tellDecided } from './questionNotices';
 import { writeInTurn } from './slowMode';
 import { refuseSuspended } from './suspensions';
@@ -306,4 +308,54 @@ export async function reopen(user: SessionUser, groupId: string, questionId: str
 	await takeBackDecided(questionId).catch((e) =>
 		console.error('[chat] old notices of the decision were not removed:', e instanceof Error ? e.message : e),
 	);
+}
+
+/**
+ * Deletes my question, while all its solutions are mine. It is a deleted message
+ * again, in its place, so the replies it had stay within reach. The words are
+ * taken out of the stored documents, and out of the group's grey lines.
+ */
+export async function deleteQuestion(user: SessionUser, groupId: string, questionId: string): Promise<void> {
+	await groupFor(user, groupId, 'post');
+
+	const solutionIds = await adminDb.runTransaction(async (tx) => {
+		const question = await questionOf(tx, groupId, questionId);
+		if (question.creatorId !== user.uid) throw error(403, 'You can only delete your own question');
+		const under = await tx.get(
+			adminDb.collection(Collections.statements).where('parentId', '==', questionId).where('statementType', '==', StatementType.option),
+		);
+		const solutions = under.docs.map((d) => d.data() as Statement).filter(isSolution);
+		if (!mayDelete(question, solutions, user.uid)) throw error(409, 'Others have suggested solutions, so the question cannot be deleted');
+		const group = (await tx.get(statementRef(groupId))).data() as Statement | undefined;
+		if (!group) throw error(404, 'Group not found');
+
+		const now = Date.now();
+		tx.update(statementRef(questionId), {
+			statementType: StatementType.statement,
+			statement: '',
+			deletedAt: now,
+			lastUpdate: now,
+			// The number under a message: its replies, without the solutions.
+			descendantMessageCount: repliesBefore(question),
+			...Object.fromEntries(
+				['description', 'editedAt', 'reactions', 'mentions', 'replyTo', 'chatSolutions', 'chatRaters', 'chatReplies', 'chatDecision'].map(
+					(field) => [field, FieldValue.delete()],
+				),
+			),
+		});
+		for (const { statementId } of solutions) tx.update(statementRef(statementId), { statement: '', hide: true, deletedAt: now, lastUpdate: now });
+		tx.update(statementRef(groupId), {
+			chatEvents: eventsOf(group).filter((e) => !('questionId' in e && e.questionId === questionId)),
+			lastUpdate: now,
+			...(group.lastSubStatements && { lastSubStatements: group.lastSubStatements.filter((entry) => entry.statementId !== questionId) }),
+		});
+
+		return solutions.map((s) => s.statementId);
+	});
+
+	// It is deleted by now. `setCopies` logs its own failures.
+	await takeBackDecided(questionId).catch((e) =>
+		console.error('[chat] notices of a deleted question were not removed:', e instanceof Error ? e.message : e),
+	);
+	await setCopies(questionId, '', solutionIds);
 }

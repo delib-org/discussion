@@ -339,5 +339,11 @@
   "{{name}} turned a message into a question: \"{{question}}\"": "حُوّلت رسالة إلى سؤال بواسطة {{name}}: \"{{question}}\"",
   "This message became a question. New ideas go there, as solutions.": "أصبحت هذه الرسالة سؤالًا. تُضاف الأفكار الجديدة هناك كحلول.",
   "Go to the question": "الانتقال إلى السؤال",
-  "Only the person who wrote it and admins can turn a message into a question": "يمكن فقط لمن كتب الرسالة وللمشرفين تحويلها إلى سؤال"
+  "Only the person who wrote it and admins can turn a message into a question": "يمكن فقط لمن كتب الرسالة وللمشرفين تحويلها إلى سؤال",
+  "Delete the question": "حذف السؤال",
+  "Delete this question?": "هل تريد حذف هذا السؤال؟",
+  "Your solutions will be deleted with it.": "ستُحذف حلولك معه.",
+  "You can only delete your own question": "يمكنك حذف سؤالك فقط",
+  "Others have suggested solutions, so the question cannot be deleted": "اقترح آخرون حلولًا، لذلك لا يمكن حذف السؤال",
+  "Failed to delete": "فشل الحذف"
 }

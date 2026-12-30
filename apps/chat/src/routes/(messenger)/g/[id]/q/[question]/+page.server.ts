@@ -1,8 +1,8 @@
-/** `/g/[id]/q/[question]` — one question to the group: suggest, change my solution, end it, and open it again. */
+/** `/g/[id]/q/[question]` — one question to the group: suggest, change my solution, end it, open it again, and delete it. */
 import { fail, type RequestEvent } from '@sveltejs/kit';
 import type { Actions } from './$types';
 import { messageOf, statusOf } from '$lib/server/groupForms';
-import { decide, editSolution, reopen, suggestSolution } from '$lib/server/groupQuestions';
+import { decide, deleteQuestion, editSolution, reopen, suggestSolution } from '$lib/server/groupQuestions';
 import { requireUser } from '$lib/server/requireUser';
 import type { SessionUser } from '$lib/server/writeActions';
 
@@ -49,5 +49,11 @@ export const actions: Actions = {
 			await reopen(user, event.params.id, event.params.question);
 
 			return { reopened: true };
+		}),
+	remove: (event) =>
+		submit(event, 'Failed to delete', async (user) => {
+			await deleteQuestion(user, event.params.id, event.params.question);
+
+			return { removed: true };
 		}),
 };
