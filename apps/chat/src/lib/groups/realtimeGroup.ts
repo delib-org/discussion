@@ -9,7 +9,8 @@ import { Collections, StatementType, readScopesOf } from '@freedi/shared-types';
 import type { Statement } from '@freedi/shared-types';
 import { firestoreAuthed } from '$lib/firebaseClient';
 import { linesFrom } from './messageText';
-import { isMessage } from './model';
+import { isInConversation } from './model';
+import { MAX_SOLUTIONS, isSolution } from './questions';
 
 const PAGE = 100;
 const PARAGRAPHS = 500;
@@ -50,7 +51,7 @@ export function subscribeToGroupMessages(
 						if (snap.empty && snap.metadata.fromCache) return;
 						messages = snap.docs
 							.map((d) => d.data() as Statement)
-							.filter(isMessage)
+							.filter(isInConversation)
 							.reverse();
 						tell();
 					},
@@ -86,5 +87,49 @@ export function subscribeToGroupMessages(
 	return () => {
 		cancelled = true;
 		stops.forEach((stop) => stop());
+	};
+}
+
+/** Live solutions to one question, oldest first, with their ratings as they are counted. */
+export function subscribeToSolutions(
+	question: Pick<Statement, 'statementId' | 'accessScope'>,
+	onSolutions: (solutions: Statement[]) => void,
+): () => void {
+	let stop: (() => void) | null = null;
+	let cancelled = false;
+
+	(async () => {
+		try {
+			const { db, auth } = await firestoreAuthed();
+			await auth.authStateReady();
+			const { collection, query, where, orderBy, limit, onSnapshot } = await import('firebase/firestore');
+			if (cancelled) return;
+			stop = onSnapshot(
+				query(
+					collection(db, Collections.statements),
+					where('parentId', '==', question.statementId),
+					where('accessScope', 'in', readScopesOf(question)),
+					orderBy('createdAt', 'desc'),
+					limit(MAX_SOLUTIONS),
+				),
+				(snap) => {
+					if (snap.empty && snap.metadata.fromCache) return;
+					onSolutions(
+						snap.docs
+							.map((d) => d.data() as Statement)
+							.filter(isSolution)
+							.reverse(),
+					);
+				},
+				(e) => console.error('[chat] solutions listener failed:', e.message),
+			);
+		} catch (e) {
+			console.error('[chat] solutions subscribe failed:', e instanceof Error ? e.message : e);
+		}
+	})();
+
+	return () => {
+		cancelled = true;
+		stop?.();
 	};
 }

@@ -24,6 +24,7 @@ const KINDS: Record<string, PaneKind> = {
 	'/(messenger)/g/[id]/info': 'conversation',
 	'/(messenger)/g/[id]/search': 'conversation',
 	'/(messenger)/g/[id]/b/[message]': 'conversation',
+	'/(messenger)/g/[id]/q/[question]': 'conversation',
 };
 
 /** Screens not listed (new community, new group) stay one centred column on every width. */

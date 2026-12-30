@@ -6,7 +6,7 @@
 import { error } from '@sveltejs/kit';
 import { Collections } from '@freedi/shared-types';
 import type { Statement } from '@freedi/shared-types';
-import { isAnnouncements, isGroup, isMessage } from '$lib/groups/model';
+import { isAnnouncements, isGroup, isGroupQuestion, isInConversation, isMessage } from '$lib/groups/model';
 import { fullText } from '$lib/groups/messageText';
 import { MIN_QUERY, cleanQuery, snippetOf, type FoundMessage } from '$lib/groups/search';
 import type { Votes } from '$lib/groups/votes';
@@ -30,6 +30,7 @@ const FIELDS = [
 	'statement',
 	'description',
 	'statementType',
+	'sourceApp',
 	'parentId',
 	'hide',
 	'createdAt',
@@ -49,9 +50,9 @@ async function messagesOf(groupId: string, limit: number): Promise<Statement[]> 
 		statements().where('parentId', '==', groupId).orderBy('createdAt', 'desc').limit(limit).select(...FIELDS).get(),
 		'search messages',
 	);
-	const messages = snap.docs.map((d) => d.data() as Statement).filter(isMessage);
+	const messages = snap.docs.map((d) => d.data() as Statement).filter(isInConversation);
 
-	const roots = messages.filter((m) => (m.descendantMessageCount ?? 0) > 0).map((m) => m.statementId);
+	const roots = messages.filter((m) => !isGroupQuestion(m) && (m.descendantMessageCount ?? 0) > 0).map((m) => m.statementId);
 	const asked = [];
 	for (let i = 0; i < roots.length; i += MAX_IDS_PER_QUERY) {
 		const ids = roots.slice(i, i + MAX_IDS_PER_QUERY);
@@ -116,7 +117,7 @@ export async function messagesFrom(
 	const [group, target] = await Promise.all([getStatement(groupId), getStatement(messageId)]);
 	if (!group || !isGroup(group)) throw error(404, 'Group not found');
 	if (!(await readable(group, uid))) throw error(403, 'Not allowed');
-	if (!target || !isMessage(target) || target.parentId !== groupId) throw error(404, 'Message not found');
+	if (!target || !isInConversation(target) || target.parentId !== groupId) throw error(404, 'Message not found');
 
 	const newestFirst = statements().where('parentId', '==', groupId).orderBy('createdAt', 'desc');
 	const [after, before] = await withTimeout(
@@ -129,7 +130,7 @@ export async function messagesFrom(
 	const messages = await withLines(
 		[...after.docs, ...before.docs]
 			.map((d) => toStatement(d.data()))
-			.filter(isMessage)
+			.filter(isInConversation)
 			.reverse(),
 	);
 

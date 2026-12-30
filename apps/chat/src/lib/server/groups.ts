@@ -16,6 +16,7 @@ import { suspensionOf } from './suspensions';
 import { getStatement, toStatement, withTimeout } from './conversation';
 import { votesOf } from './messageVotes';
 import type { Votes } from '$lib/groups/votes';
+import { MAX_SOLUTIONS, isSolution, mayDecide, ratingOf, type Ratings } from '$lib/groups/questions';
 import {
 	TOP_PARENT,
 	announcementsIdOf,
@@ -29,9 +30,12 @@ import {
 	isAnnouncements,
 	isCommunity,
 	isGroup,
+	isGroupQuestion,
+	isInConversation,
 	isMessage,
 	lastActivityOf,
 	policyOf,
+	questionPath,
 	subscriptionIdOf,
 	unreadCount,
 	readByAllUpTo,
@@ -389,7 +393,7 @@ async function messagesUnder(parentId: string): Promise<Statement[]> {
 	return withLines(
 		snap.docs
 			.map((d) => toStatement(d.data()))
-			.filter(isMessage)
+			.filter(isInConversation)
 			.reverse(),
 	);
 }
@@ -460,6 +464,50 @@ export async function loadBranch(messageId: string, uid: string): Promise<Branch
 	return { group, root, replies, myVotes, members: sortMembers(active, uid), communityAdmins, role, communityRole, canPost, canReact, suspended, isAnnouncements, lastMessage };
 }
 
+export interface QuestionLoad {
+	group: Statement;
+	question: Statement;
+	/** Oldest first. The screen puts them in an order of its own. */
+	solutions: Statement[];
+	myRatings: Ratings;
+	canPost: boolean;
+	canRate: boolean;
+	/** I asked, or I am an admin: I choose what is accepted. */
+	mayDecide: boolean;
+	suspended: Suspended | null;
+}
+
+/** One question of a group with its solutions. Only for who may read the group. */
+export async function loadQuestion(questionId: string, uid: string): Promise<QuestionLoad> {
+	const question = await getStatement(questionId);
+	if (!question || !isGroupQuestion(question)) throw error(404, 'Question not found');
+	const { group, role, communityRole, canRead: readable, canPost, canReact: canRate, suspended } = await openGroup(question.parentId, uid);
+	if (!readable) throw error(403, 'Not allowed');
+	const [solutions, mine] = await withTimeout(
+		Promise.all([
+			adminDb.collection(STATEMENTS).where('parentId', '==', questionId).orderBy('createdAt', 'desc').limit(MAX_SOLUTIONS).get(),
+			adminDb.collection(Collections.evaluations).where('parentId', '==', questionId).where('evaluatorId', '==', uid).get(),
+		]),
+		'solutions',
+	);
+
+	return {
+		group,
+		question,
+		solutions: solutions.docs
+			.map((d) => toStatement(d.data()))
+			.filter(isSolution)
+			.reverse(),
+		myRatings: Object.fromEntries(
+			mine.docs.map((d) => [d.data().statementId as string, ratingOf(d.data().evaluation)]).filter(([, rating]) => rating !== undefined),
+		),
+		canPost,
+		canRate,
+		mayDecide: canRate && mayDecide(question, uid, role, communityRole),
+		suspended,
+	};
+}
+
 /**
  * Where a group, a message or a branch reply is shown, or null for anything
  * else. Freedi's notices link to `/q/<id>` for all of them. The screen itself
@@ -469,6 +517,12 @@ export async function groupScreenOf(id: string): Promise<string | null> {
 	const statement = await getStatement(id);
 	if (!statement) return null;
 	if (isGroup(statement)) return `/g/${id}`;
+	if (isGroupQuestion(statement)) return questionPath(statement.parentId, id);
+	if (isSolution(statement)) {
+		const question = await getStatement(statement.parentId);
+
+		return question && isGroupQuestion(question) ? questionPath(question.parentId, question.statementId) : null;
+	}
 	if (!isMessage(statement)) return null;
 	const parent = await getStatement(statement.parentId);
 	if (!parent) return null;
@@ -481,18 +535,18 @@ export async function groupScreenOf(id: string): Promise<string | null> {
 
 /**
  * What a phone notification is about: the group that got a message, or the
- * message that got a reply. Null for anything else. Only for who may read it.
+ * message or question that got a reply. Null for anything else. Only for who may read it.
  */
 export async function pushPlaceOf(parentId: string, uid: string): Promise<{ title: string; url: string } | null> {
 	const parent = await getStatement(parentId);
-	if (!parent || !(isGroup(parent) || isMessage(parent))) return null;
+	if (!parent || !(isGroup(parent) || isInConversation(parent))) return null;
 	const groupId = isGroup(parent) ? parentId : parent.parentId;
 	const { canRead: readable } = await openGroup(groupId, uid);
 	if (!readable) throw error(403, 'Not allowed');
 
 	return {
 		title: parent.statement.slice(0, MAX_PUSH_TITLE),
-		url: isGroup(parent) ? `/g/${parentId}` : branchPath(groupId, parentId),
+		url: isGroup(parent) ? `/g/${parentId}` : isGroupQuestion(parent) ? questionPath(groupId, parentId) : branchPath(groupId, parentId),
 	};
 }
 
