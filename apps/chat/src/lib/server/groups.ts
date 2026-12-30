@@ -449,7 +449,7 @@ export interface BranchLoad {
 /** One message of a group with its replies, oldest first. Only for who may read the group. */
 export async function loadBranch(messageId: string, uid: string): Promise<BranchLoad> {
 	const found = await getStatement(messageId);
-	if (!found || !isMessage(found)) throw error(404, 'Message not found');
+	if (!found || !isInConversation(found)) throw error(404, 'Message not found');
 	const [root] = await withLines([found]);
 	const { group, role, communityRole, canRead: readable, canPost, canReact, suspended, isAnnouncements } = await openGroup(root.parentId, uid);
 	if (!readable) throw error(403, 'Not allowed');
@@ -527,7 +527,7 @@ export async function groupScreenOf(id: string): Promise<string | null> {
 	const parent = await getStatement(statement.parentId);
 	if (!parent) return null;
 	if (isGroup(parent)) return branchPath(parent.statementId, id);
-	if (!isMessage(parent)) return null;
+	if (!isInConversation(parent)) return null;
 	const above = await getStatement(parent.parentId);
 
 	return above && isGroup(above) ? branchPath(above.statementId, parent.statementId) : null;

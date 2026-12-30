@@ -29,10 +29,10 @@ export interface SlowModeEvent {
 	at: number;
 }
 
-/** A question to the group was ended, with what was chosen (`questions.ts`), or opened again. */
+/** A message became a question to the group, or the question was ended, with what was chosen (`questions.ts`), or opened again. */
 export interface QuestionEvent {
 	id: string;
-	kind: 'decided' | 'reopened';
+	kind: 'asked' | 'decided' | 'reopened';
 	questionId: string;
 	question: string;
 	byUid: string;
@@ -109,6 +109,7 @@ function slowModeText({ from, to }: SlowModeEvent, mine: boolean): string {
 }
 
 function questionText({ kind }: QuestionEvent, mine: boolean): string {
+	if (kind === 'asked') return mine ? 'You turned a message into a question: "{{question}}"' : '{{name}} turned a message into a question: "{{question}}"';
 	if (kind === 'reopened') return mine ? 'You reopened the discussion "{{question}}"' : '{{name}} reopened the discussion "{{question}}"';
 
 	return mine ? 'You ended the discussion "{{question}}"' : '{{name}} ended the discussion "{{question}}"';

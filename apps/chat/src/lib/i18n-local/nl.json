@@ -257,8 +257,6 @@
   "Accepted": "Gekozen",
   "Add the solution": "Oplossing toevoegen",
   "Agreement score": "Overeenstemming",
-  "Ask the group": "Vraag het de groep",
-  "Ask the group a question": "Stel de groep een vraag",
   "Back to the group": "Terug naar de groep",
   "Choose at least one solution": "Kies minstens één oplossing",
   "Choose what is accepted": "Kiezen wat wordt aangenomen",
@@ -268,7 +266,6 @@
   "Everybody suggests solutions and rates them. In the end you choose what is accepted.": "Iedereen stelt oplossingen voor en beoordeelt ze. Aan het eind kies jij wat wordt aangenomen.",
   "Failed to save": "Opslaan mislukt",
   "Failed to send": "Verzenden mislukt",
-  "For example: how do we improve the garden?": "Bijvoorbeeld: hoe verbeteren we de tuin?",
   "How many solutions to choose": "Hoeveel oplossingen kiezen",
   "In the middle": "Ertussenin",
   "Keep rating": "Verder beoordelen",
@@ -326,7 +323,6 @@
   "Your solution": "Jouw oplossing",
   "Your suggestion": "Jouw voorstel",
   "Your question": "Jouw vraag",
-  "Ask": "Vragen",
   "{{count}} against": "{{count}} tegen",
   "{{count}} for": "{{count}} voor",
   "{{count}} in the middle": "{{count}} ertussenin",
@@ -336,5 +332,12 @@
   "The result will be removed from the chat, and everybody can suggest and rate again. The ratings are kept.": "Het resultaat verdwijnt uit de chat en iedereen kan weer voorstellen en beoordelen. De beoordelingen blijven bewaard.",
   "You reopened the discussion \"{{question}}\"": "Je hebt de discussie \"{{question}}\" heropend",
   "{{name}} reopened the discussion \"{{question}}\"": "{{name}} heeft de discussie \"{{question}}\" heropend",
-  "Only the person who asked and admins can reopen the discussion": "Alleen wie de vraag stelde en beheerders kunnen de discussie heropenen"
+  "Only the person who asked and admins can reopen the discussion": "Alleen wie de vraag stelde en beheerders kunnen de discussie heropenen",
+  "Turn into a question": "Omzetten in een vraag",
+  "A question can have up to {{count}} characters. Shorten it first.": "Een vraag mag maximaal {{count}} tekens hebben. Maak de vraag eerst korter.",
+  "You turned a message into a question: \"{{question}}\"": "Je hebt een bericht omgezet in een vraag: \"{{question}}\"",
+  "{{name}} turned a message into a question: \"{{question}}\"": "{{name}} heeft een bericht omgezet in een vraag: \"{{question}}\"",
+  "This message became a question. New ideas go there, as solutions.": "Dit bericht is een vraag geworden. Nieuwe ideeën komen daar, als oplossingen.",
+  "Go to the question": "Naar de vraag",
+  "Only the person who wrote it and admins can turn a message into a question": "Alleen wie het bericht schreef en beheerders kunnen het omzetten in een vraag"
 }

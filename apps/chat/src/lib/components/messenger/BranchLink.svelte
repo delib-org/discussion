@@ -3,18 +3,22 @@
 	import type { Statement } from '@freedi/shared-types';
 	import { lang, t, tp } from '$lib/i18n';
 	import { listTime } from '$lib/groups/dates';
+	import { isGroupQuestion } from '$lib/groups/model';
+	import { repliesBefore } from '$lib/groups/questions';
 	import Icon from './Icon.svelte';
 
 	let { message, mine, href }: { message: Statement; mine: boolean; href: string } = $props();
 
-	const count = $derived(message.descendantMessageCount ?? 0);
+	/** On a question Freedi's functions count its solutions there, not the replies. */
+	const asked = $derived(isGroupQuestion(message));
+	const count = $derived(asked ? repliesBefore(message) : (message.descendantMessageCount ?? 0));
 </script>
 
 {#if count > 0}
 	<a class="branch" class:branch--mine={mine} {href}>
 		<Icon name="branch" size={16} flipInRtl />
 		<strong>{count === 1 ? $t('1 reply') : $tp('{{count}} replies', { count })}</strong>
-		{#if message.lastChildUpdate}<span>{listTime(message.lastChildUpdate, $lang, $t)}</span>{/if}
+		{#if message.lastChildUpdate && !asked}<span>{listTime(message.lastChildUpdate, $lang, $t)}</span>{/if}
 	</a>
 {/if}
 

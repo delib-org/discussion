@@ -203,15 +203,13 @@
 							<button type="button" class="btn btn--sky" onclick={() => write(solution)}><Icon name="edit" size={18} />{$t('Edit')}</button>
 						{/if}
 					</div>
-				{:else}
-					{#if solution.editedAt}<span class="solution__edited">{$t('edited')}</span>{/if}
-					<FaceRating
-						rating={mine[solution.statementId]}
-						labelledby={textId}
-						disabled={!data.canRate}
-						onRate={(rating) => ratings.rate(groupId, questionId, solution, rating)}
-					/>
-				{/if}
+				{:else if solution.editedAt}<span class="solution__edited">{$t('edited')}</span>{/if}
+				<FaceRating
+					rating={mine[solution.statementId]}
+					labelledby={textId}
+					disabled={!data.canRate}
+					onRate={(rating) => ratings.rate(groupId, questionId, solution, rating)}
+				/>
 			</article>
 		{/each}
 	{:else if shown === 'results'}

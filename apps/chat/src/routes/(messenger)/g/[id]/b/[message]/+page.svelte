@@ -23,6 +23,7 @@
 	import { parseMentions } from '$lib/groups/mentions';
 	import { pendingMessage, putBack } from '$lib/groups/pending';
 	import { linesFrom } from '$lib/groups/messageText';
+	import { isGroupQuestion, questionPath } from '$lib/groups/model';
 	import { subscribeToGroupMessages } from '$lib/groups/realtimeGroup';
 	import { watchGroups } from '$lib/groups/watchGroups';
 	import AppBar from '$lib/components/messenger/AppBar.svelte';
@@ -66,6 +67,9 @@
 
 	const root = $derived(liveRoot ? withLines(liveRoot) : data.root);
 	const rootGone = $derived(goneText(root));
+	/** The message became a question: what was written here stays, and new ideas are solutions there. */
+	const closed = $derived(isGroupQuestion(root));
+	const canPost = $derived(data.canPost && !closed);
 	const replies = $derived.by(() => {
 		const confirmed = live ?? data.replies;
 		const known = new Set(confirmed.map((m) => m.statementId));
@@ -81,6 +85,7 @@
 	const roleOf = $derived(new Map(data.members.map((m) => [m.uid, m.role])));
 	const communityAdmins = $derived(new Set(data.communityAdmins));
 	const mayModerate = (message: Statement) =>
+		!isGroupQuestion(message) &&
 		message.creatorId !== data.uid &&
 		!pendingIds.has(message.statementId) &&
 		mayHide({ group: data.role, community: data.communityRole }, {
@@ -89,6 +94,7 @@
 		});
 	/** Who may hide it has no need to report it. */
 	const mayReport = (message: Statement) =>
+		!isGroupQuestion(message) &&
 		(data.canReact || data.suspended !== null) && message.creatorId !== data.uid && !pendingIds.has(message.statementId) && !mayModerate(message);
 	let reporting = $state<ReportTarget | null>(null);
 	const askReport = (message: Statement) => (reporting = { kind: 'message', id: message.statementId });
@@ -203,11 +209,11 @@
 		ticks={waiting ? 'pending' : 'sent'}
 		quoted={message.replyTo ? byId.get(message.replyTo.statementId) : undefined}
 		reactions={reactions.of(message)}
-		onReact={(data.canReact || (data.suspended && message.creatorId === data.uid)) && !waiting ? (target, anchor) => (reactions.target = { message: target, anchor }) : undefined}
+		onReact={!isGroupQuestion(message) && (data.canReact || (data.suspended && message.creatorId === data.uid)) && !waiting ? (target, anchor) => (reactions.target = { message: target, anchor }) : undefined}
 		onShowReactions={(target) => (reactions.shownId = target.statementId)}
 		onReply={waiting ? undefined : onReply}
-		onEdit={data.canPost && !waiting && message.creatorId === data.uid ? own.startEdit : undefined}
-		onDelete={(data.canPost || data.suspended) && !waiting && message.creatorId === data.uid ? own.askDelete : undefined}
+		onEdit={canPost && !waiting && message.creatorId === data.uid ? own.startEdit : undefined}
+		onDelete={(data.canPost || data.suspended) && !waiting && !isGroupQuestion(message) && message.creatorId === data.uid ? own.askDelete : undefined}
 		onModerate={mayModerate(message) ? (target) => (moderating = target) : undefined}
 		onReport={mayReport(message) ? askReport : undefined}
 		onQuoteClick={jumpTo}
@@ -218,7 +224,7 @@
 {/snippet}
 
 <AppBar title={$t('Replies to the message')} subtitle={rootGone ? $t(rootGone) : root.statement} backHref={`/g/${groupId}`}>
-	{#snippet actions()}<BranchFollowBell {groupId} messageId={rootId} />{/snippet}
+	{#snippet actions()}{#if !closed}<BranchFollowBell {groupId} messageId={rootId} />{/if}{/snippet}
 </AppBar>
 
 <div class="thread" bind:this={scrollEl} onscroll={onScroll}>
@@ -238,7 +244,7 @@
 			{#if row.newDay && i > 0}
 				<li class="thread__chip"><span>{dayChip(row.message.createdAt, $lang, $t)}</span></li>
 			{/if}
-			<li>{@render bubble(row.message, row.firstInRun, data.canPost ? startReply : undefined)}</li>
+			<li>{@render bubble(row.message, row.firstInRun, canPost ? startReply : undefined)}</li>
 		{/each}
 	</ol>
 </div>
@@ -247,11 +253,13 @@
 <ModerateMessage bind:message={moderating} {groupId} />
 <ReportDialog bind:target={reporting} />
 
-<ReactionLayer {reactions} {votes} messages={[root, ...replies]} uid={data.uid} {names} canReact={data.canReact} onEdit={data.canPost ? own.startEdit : undefined} onDelete={data.canPost || data.suspended ? own.askDelete : undefined} onHide={(message) => (moderating = message)} mayHide={mayModerate} onReport={askReport} {mayReport} />
+<ReactionLayer {reactions} {votes} messages={[root, ...replies]} uid={data.uid} {names} canReact={data.canReact} onEdit={canPost ? own.startEdit : undefined} onDelete={data.canPost || data.suspended ? own.askDelete : undefined} onHide={(message) => (moderating = message)} mayHide={mayModerate} onReport={askReport} {mayReport} />
 
 <footer class="thread__footer">
 	<SuspendedNote suspended={data.suspended} placeIds={[groupId, data.group.parentId]} />
-	{#if data.canPost}
+	{#if closed}
+		<p class="thread__note">{$t('This message became a question. New ideas go there, as solutions.')} <a href={questionPath(groupId, rootId)}>{$t('Go to the question')}</a></p>
+	{:else if canPost}
 		<form
 			method="POST"
 			action={own.editing ? '?/edit' : '?/send'}

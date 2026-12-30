@@ -30,7 +30,7 @@
 	import { MessageVotes } from '$lib/groups/messageVotes.svelte';
 	import VoteCount from '$lib/components/messenger/VoteCount.svelte';
 	import { branchPath, isGroupQuestion, questionPath } from '$lib/groups/model';
-	import AskQuestion from '$lib/components/messenger/AskQuestion.svelte';
+	import TurnIntoQuestion from '$lib/components/messenger/TurnIntoQuestion.svelte';
 	import QuestionCard from '$lib/components/messenger/QuestionCard.svelte';
 	import { goneText, mayHide } from '$lib/groups/hidden';
 	import ModerateMessage from '$lib/components/messenger/ModerateMessage.svelte';
@@ -60,7 +60,8 @@
 	let polledReadUpTo = $state<number | null>(null);
 	let pending = $state<Statement[]>([]);
 	let replyTo = $state<Statement | null>(null);
-	let asking = $state(false);
+	/** The message I was asked to turn into a question. */
+	let asking = $state<Statement | null>(null);
 	let text = $state('');
 	let sending = $state(false);
 	let scrollEl: HTMLDivElement | undefined = $state();
@@ -142,6 +143,9 @@
 	/** Who may hide it has no need to report it. */
 	const mayReport = (message: Statement) =>
 		(data.canReact || data.suspended !== null) && message.creatorId !== data.uid && !pendingIds.has(message.statementId) && !mayModerate(message);
+	/** My own message, or as an admin anybody's. */
+	const mayAsk = (message: Statement) =>
+		data.canPost && !pendingIds.has(message.statementId) && (message.creatorId === data.uid || data.isAdmin);
 	let reporting = $state<ReportTarget | null>(null);
 	const askReport = (message: Statement) => (reporting = { kind: 'message', id: message.statementId });
 	const names = $derived(
@@ -276,7 +280,7 @@
 		belowSince = null;
 		pending = [];
 		replyTo = null;
-		asking = false;
+		asking = null;
 		own.reset();
 		moderating = null;
 		reporting = null;
@@ -383,8 +387,8 @@
 		setTimeout(() => (highlighted = null), HIGHLIGHT_MS);
 	}
 
-	/** From the grey line to the card with what was decided, also when it is too old to be loaded here. */
-	function showDecision(questionId: string) {
+	/** From the grey line to the card of the question, also when it is too old to be loaded here. */
+	function showQuestion(questionId: string) {
 		if (document.getElementById(`m-${questionId}`)) jumpTo(questionId);
 		else void goto(questionPath(groupId, questionId));
 	}
@@ -456,9 +460,9 @@
 				{#if item.kind === 'event'}
 					{@const line = eventText(item.event, data.uid, (seconds) => howLong(seconds, $lang, $t))}
 					<li class="conversation__day conversation__event">
-						{#if item.event.kind === 'decided' || item.event.kind === 'reopened'}
+						{#if 'questionId' in item.event}
 							{@const { questionId } = item.event}
-							<button type="button" onclick={() => showDecision(questionId)}>{$tp(line.key, line.params)}</button>
+							<button type="button" onclick={() => showQuestion(questionId)}>{$tp(line.key, line.params)}</button>
 						{:else}<span>{$tp(line.key, line.params)}</span>{/if}
 					</li>
 				{:else}
@@ -492,14 +496,15 @@
 							onDelete={mine && !pendingIds.has(row.message.statementId) ? own.askDelete : undefined}
 							onModerate={mayModerate(row.message) ? (message) => (moderating = message) : undefined}
 							onReport={mayReport(row.message) ? askReport : undefined}
+							onAsk={mayAsk(row.message) ? (message) => (asking = message) : undefined}
 							onQuoteClick={jumpTo}
 							branchHref={data.canPost && !pendingIds.has(row.message.statementId)
 								? branchPath(groupId, row.message.statementId)
 								: undefined}
 						/>
 						{#if !goneText(row.message)}<VoteCount counts={votes.counts(row.message)} vote={votes.mine(row.message)} {mine} />{/if}
-						<BranchLink message={row.message} {mine} href={branchPath(groupId, row.message.statementId)} />
 						{/if}
+						<BranchLink message={row.message} {mine} href={branchPath(groupId, row.message.statementId)} />
 					</li>
 				{/if}
 			{/each}
@@ -529,7 +534,7 @@
 <ModerateMessage bind:message={moderating} {groupId} />
 <ReportDialog bind:target={reporting} />
 {#if data.canPost}
-	<AskQuestion bind:open={asking} {groupId} waiting={slow.left > 0} onanswer={(result) => slow.answered(result)} />
+	<TurnIntoQuestion bind:message={asking} {groupId} uid={data.uid} />
 {/if}
 
 <ReactionLayer
@@ -545,6 +550,8 @@
 	mayHide={mayModerate}
 	onReport={askReport}
 	{mayReport}
+	onAsk={(message) => (asking = message)}
+	{mayAsk}
 	branchHrefOf={(message) => (data.canPost ? branchPath(groupId, message.statementId) : undefined)}
 />
 
@@ -583,7 +590,7 @@
 				}}
 			>
 				<SlowModeNote seconds={slowSeconds} exempt={slowExempt} wait={slow} />
-				<Composer {people} onAsk={() => (asking = true)} bind:text bind:replyTo bind:editing={own.editing} bind:inputEl disabled={sending || own.saving} waiting={slow.left > 0 || (sending && myWait > 0)} />
+				<Composer {people} bind:text bind:replyTo bind:editing={own.editing} bind:inputEl disabled={sending || own.saving} waiting={slow.left > 0 || (sending && myWait > 0)} />
 			</form>
 		{:else if data.suspended}<!-- Said above. -->
 		{:else if data.isAnnouncements}

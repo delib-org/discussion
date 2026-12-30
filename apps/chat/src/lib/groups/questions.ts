@@ -1,5 +1,5 @@
 /**
- * A question to a group: anybody suggests solutions, everybody rates them, and
+ * A question to a group, made of a message in it: anybody suggests solutions, everybody rates them, and
  * whoever asked (or an admin) ends it by choosing what is accepted.
  * Spec: docs/ia/chat-groups-communities.md §22. No Firebase, no Svelte.
  *
@@ -26,6 +26,8 @@ export const RATINGS = [
 ] as const;
 
 export type Rating = (typeof RATINGS)[number]['value'];
+/** What a new solution gets from its writer, who can change it. */
+export const OWN_RATING: Rating = 1;
 /** My ratings by solution. One without a rating is missing: 0 is a rating too. */
 export type Ratings = Record<string, Rating>;
 
@@ -58,6 +60,8 @@ export type GroupQuestion = Statement & {
 	/** How many people rated at least one solution. */
 	chatRaters?: number;
 	chatDecision?: Decision;
+	/** How many replies the message had when it became a question. They stay readable. */
+	chatReplies?: number;
 };
 
 export function decisionOf(question: Statement): Decision | null {
@@ -66,6 +70,10 @@ export function decisionOf(question: Statement): Decision | null {
 
 export function solutionCountOf(question: Statement): number {
 	return (question as GroupQuestion).chatSolutions ?? 0;
+}
+
+export function repliesBefore(question: Statement): number {
+	return (question as GroupQuestion).chatReplies ?? 0;
 }
 
 export function raterCountOf(question: Statement): number {
@@ -167,7 +175,7 @@ export function byConsensus<T extends Partial<Pick<Statement, 'evaluation' | 'co
 	return [...solutions].sort((a, b) => consensusOf(b) - consensusOf(a) || a.createdAt - b.createdAt);
 }
 
-/** Those I am asked to rate: everybody's but mine. */
+/** Those that wait for my rating: everybody's but mine, which got one when I suggested them. */
 export function toRate<T extends Pick<Statement, 'creatorId'>>(solutions: T[], uid: string): T[] {
 	return solutions.filter((s) => s.creatorId !== uid);
 }

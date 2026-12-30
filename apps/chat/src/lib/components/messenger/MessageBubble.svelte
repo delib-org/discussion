@@ -27,6 +27,7 @@
 		onDelete,
 		onModerate,
 		onReport,
+		onAsk,
 		onQuoteClick,
 		branchHref,
 	}: {
@@ -51,6 +52,8 @@
 		onModerate?: (message: Statement) => void;
 		/** Asks to report this message to the admins. Missing when I may not. */
 		onReport?: (message: Statement) => void;
+		/** Asks to turn this message into a question to the group. Missing when I may not. */
+		onAsk?: (message: Statement) => void;
 		onQuoteClick?: (statementId: string) => void;
 		/** Opens the replies to this message. Missing when I may not reply there. */
 		branchHref?: string;
@@ -238,6 +241,11 @@
 		<a class="msg__reply" href={branchHref} aria-label={$t('Reply in branch')} title={$t('Reply in branch')}>
 			<Icon name="branch" size={18} flipInRtl />
 		</a>
+	{/if}
+	{#if !gone && onAsk}
+		<button type="button" class="msg__reply msg__ask" onclick={() => onAsk(message)}>
+			<Icon name="question" size={18} />{$t('Turn into a question')}
+		</button>
 	{/if}
 </div>
 
@@ -474,6 +482,25 @@
 			height: 1px;
 			overflow: hidden;
 			clip-path: inset(50%);
+		}
+	}
+	// The one option with words: nobody would guess it from an icon.
+	@media (hover: hover) {
+		.msg__ask {
+			grid-auto-flow: column;
+			gap: 5px;
+			width: auto;
+			padding: 0 11px 0 8px;
+			border-radius: 15px;
+			color: var(--question);
+			font: inherit;
+			font-size: 0.8125rem;
+			font-weight: 600;
+			white-space: nowrap;
+
+			:global([dir='rtl']) & {
+				padding: 0 8px 0 11px;
+			}
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
