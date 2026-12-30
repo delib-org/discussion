@@ -44,19 +44,6 @@ export async function afterGroupMessage(message: Statement, tagged: Set<string>)
 	);
 }
 
-/** The group's count is raised by whoever asks (`groupQuestions.ts`): Freedi's functions leave questions out of it too. */
-export async function afterQuestion(question: Statement): Promise<void> {
-	if (!isOn()) return;
-	const now = Date.now();
-	await adminDb
-		.collection(Collections.statements)
-		.doc(question.parentId)
-		.update({ lastSubStatements: [statementToSimpleStatement(question)], lastChildUpdate: now, lastUpdate: now });
-	void pushGroupMessage(question).catch((e) =>
-		console.error('[chat] push failed:', e instanceof Error ? e.message : e),
-	);
-}
-
 /** Counted on the message only: a side talk leaves the group's own numbers alone. */
 export async function afterBranchReply(reply: Statement, root: Statement, tagged: Set<string>): Promise<void> {
 	if (!isOn()) return;

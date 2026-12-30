@@ -20,7 +20,7 @@ vi.mock('../groupPush', () => ({
 vi.mock('../firebaseAdmin', () => {
 	type Ref = { path: string };
 	const at = (row: unknown, field: string) => field.split('.').reduce<unknown>((o, key) => (o as Row | undefined)?.[key], row);
-	const snap = (path: string) => ({ exists: db.has(path), id: path.split('/')[1], data: () => db.get(path) });
+	const snap = (path: string) => ({ exists: db.has(path), id: path.split('/')[1], ref: { path, id: path.split('/')[1] }, data: () => db.get(path) });
 	const refOf = (path: string) => ({ path, id: path.split('/')[1], get: async () => snap(path), update: async (row: Row) => update(path, row) });
 	const update = (path: string, changes: Row) => {
 		if (!db.has(path)) throw new Error(`NOT_FOUND ${path}`);
@@ -76,7 +76,7 @@ vi.mock('../firebaseAdmin', () => {
 });
 
 import type { Rating } from '$lib/groups/questions';
-import { askQuestion, decide, editSolution, rateSolution, reopen, suggestSolution } from '../groupQuestions';
+import { decide, editSolution, rateSolution, reopen, suggestSolution, turnIntoQuestion } from '../groupQuestions';
 import { groupScreenOf } from '../groups';
 
 const user = (uid: string) => ({ uid, displayName: uid, email: `${uid}@example.com`, photoURL: null });
@@ -84,7 +84,13 @@ const setRole = (uid: string, id: string, role: string) => db.set(`statementsSub
 const doc = (id: string) => db.get(`statements/${id}`) as Row & { evaluation: Row };
 const rate = (uid: string, id: string, rating: Rating) => rateSolution(user(uid), 'g', q, id, rating);
 const suggest = (uid: string, text: string) => suggestSolution(user(uid), 'g', q, text);
-let q: string;
+/** A message of the group, or a reply to one. */
+const say = (id: string, uid: string, statement: string, more: Row = {}) => {
+	db.set(`statements/${id}`, { statementId: id, parentId: 'g', topParentId: 'c', parents: ['c', 'g'], statement, creatorId: uid, creator: { uid, displayName: uid }, statementType: 'statement', accessScope: 'c', createdAt: 1, ...more });
+
+	return id;
+};
+const q = 'q';
 
 beforeEach(async () => {
 	db.clear();
@@ -95,26 +101,52 @@ beforeEach(async () => {
 	setRole('boss', 'g', 'admin');
 	for (const uid of ['dana', 'noa', 'quiet']) setRole(uid, 'g', 'member');
 	for (const uid of ['boss', 'dana', 'noa', 'quiet', 'outsider']) setRole(uid, 'c', 'member');
-	({ questionId: q } = await askQuestion(user('dana'), 'g', 'How do we\nimprove the garden?'));
+	say(q, 'dana', 'How do we improve the garden?');
+	await turnIntoQuestion(user('dana'), 'g', q);
+	db.set('statements/g', { ...doc('g'), chatEvents: [] });
 });
 
-describe('asking', () => {
-	it('stores a question in the group, unread for the others and not for me', () => {
-		expect(doc(q)).toMatchObject({ statementType: 'question', parentId: 'g', statement: 'How do we improve the garden?', accessScope: 'c', chatSolutions: 0 });
-		expect(doc('g')).toMatchObject({ descendantMessageCount: 1 });
-		expect(db.get('statementsSubscribe/dana--g')).toMatchObject({ seenMessageCount: 1 });
+describe('turning a message into a question', () => {
+	it('keeps the document in its place, in one line, and says so in the chat', async () => {
+		db.set('statements/g', { ...doc('g'), descendantMessageCount: 3, lastSubStatements: [{ statementId: 'm', statement: 'What', description: 'now?' }] });
+		say('m', 'dana', 'What', { description: 'cut sh', descendantMessageCount: 2 });
+		say('p1', 'dana', 'now?', { parentId: 'm', statementType: 'paragraph', order: 0 });
+		await turnIntoQuestion(user('dana'), 'g', 'm');
+		expect(doc('m')).toMatchObject({ statementType: 'question', statement: 'What now?', sourceApp: 'chat', parentId: 'g', createdAt: 1, chatSolutions: 0, chatReplies: 2 });
+		expect(doc('m').description).toBeUndefined();
+		expect(doc('m').editedAt).toBeUndefined();
+		expect(db.has('statements/p1')).toBe(false);
+		expect(doc('g')).toMatchObject({ descendantMessageCount: 3, lastSubStatements: [{ statement: 'What now?', statementType: 'question' }], chatEvents: [{ kind: 'asked', questionId: 'm', byUid: 'dana' }] });
+		expect(await groupScreenOf('m')).toBe('/g/g/q/m');
+		expect(await groupScreenOf(say('r', 'noa', 'A reply', { parentId: 'm' }))).toBe('/g/g/b/m');
 	});
 
-	it('refuses outsiders, empty and long questions', async () => {
-		await expect(askQuestion(user('outsider'), 'g', 'Hi?')).rejects.toMatchObject({ status: 403 });
-		await expect(askQuestion(user('dana'), 'g', ' \n ')).rejects.toMatchObject({ status: 400 });
-		await expect(askQuestion(user('dana'), 'g', 'x'.repeat(201))).rejects.toMatchObject({ status: 400 });
+	it('lets the writer put it in other words, and not an admin', async () => {
+		await turnIntoQuestion(user('noa'), 'g', say('m1', 'noa', 'Trees?'), 'Which trees\ndo we plant?');
+		expect(doc('m1')).toMatchObject({ statement: 'Which trees do we plant?', editedAt: expect.any(Number) });
+		await turnIntoQuestion(user('boss'), 'g', say('m2', 'noa', 'Trees?'), 'My words');
+		expect(doc('m2')).toMatchObject({ statementType: 'question', statement: 'Trees?', creatorId: 'noa' });
 	});
 
-	it('counts as a message in slow mode', async () => {
-		db.set('statements/g', { ...doc('g'), chatSlowMode: 60 });
-		await askQuestion(user('noa'), 'g', 'One?');
-		await expect(askQuestion(user('noa'), 'g', 'Two?')).rejects.toMatchObject({ status: 429 });
+	it('is refused to others, for long texts, and for what is gone or elsewhere', async () => {
+		const turn = (uid: string, id: string, group = 'g') => turnIntoQuestion(user(uid), group, id);
+		say('m', 'dana', 'Trees?');
+		await expect(turn('noa', 'm')).rejects.toMatchObject({ status: 403 });
+		await expect(turn('outsider', 'm')).rejects.toMatchObject({ status: 403 });
+		setRole('dana', 'other', 'member');
+		await expect(turn('dana', 'm', 'other')).rejects.toMatchObject({ status: 404 });
+		await expect(turn('dana', say('long', 'dana', 'x'.repeat(201)))).rejects.toMatchObject({ status: 400 });
+		await expect(turn('dana', say('gone', 'dana', '', { deletedAt: 5 }))).rejects.toMatchObject({ status: 409 });
+		await expect(turn('dana', say('reply', 'dana', 'Hi?', { parentId: 'm' }))).rejects.toMatchObject({ status: 404 });
+		db.set('chatHidden/m', { messageId: 'm' });
+		await expect(turn('dana', 'm')).rejects.toMatchObject({ status: 409 });
+	});
+
+	it('does nothing to one that is a question already', async () => {
+		const id = await suggest('noa', 'Trees');
+		await turnIntoQuestion(user('dana'), 'g', q, 'Other words?');
+		expect(doc(q)).toMatchObject({ statement: 'How do we improve the garden?', chatSolutions: 1 });
+		expect(doc(id)).toBeDefined();
 	});
 });
 
@@ -123,7 +155,7 @@ describe('solutions', () => {
 		const id = await suggest('noa', 'Plant trees');
 		expect(doc(id)).toMatchObject({ statementType: 'option', parentId: q, parents: [q], accessScope: 'c' });
 		expect(doc(q).chatSolutions).toBe(1);
-		expect(doc('g').descendantMessageCount).toBe(1);
+		expect(doc('g').descendantMessageCount).toBeUndefined();
 		expect(await groupScreenOf(id)).toBe(`/g/g/q/${q}`);
 		expect(await groupScreenOf(q)).toBe(`/g/g/q/${q}`);
 	});
@@ -139,7 +171,17 @@ describe('solutions', () => {
 		await expect(editSolution(user('dana'), 'g', q, id, 'Mine now')).rejects.toMatchObject({ status: 403 });
 		await expect(editSolution(user('boss'), 'g', q, id, 'Mine now')).rejects.toMatchObject({ status: 403 });
 		await editSolution(user('noa'), 'g', q, id, 'Plant many trees');
-		expect(doc(id)).toMatchObject({ statement: 'Plant many trees', editedAt: expect.any(Number), evaluation: { numberOfEvaluators: 1 } });
+		expect(doc(id)).toMatchObject({ statement: 'Plant many trees', editedAt: expect.any(Number), evaluation: { numberOfEvaluators: 2 } });
+	});
+
+	it('start with the highest rating of their writer, who can change it', async () => {
+		const id = await suggest('noa', 'An idea of my neighbour');
+		expect(db.get(`evaluations/noa--${id}`)).toMatchObject({ evaluation: 1, parentId: q });
+		expect(doc(id).evaluation).toMatchObject({ numberOfEvaluators: 1, numberOfProEvaluators: 1, sumEvaluations: 1 });
+		await rate('noa', id, -0.5);
+		await suggest('noa', 'Another');
+		expect(doc(id).evaluation).toMatchObject({ numberOfEvaluators: 1, numberOfProEvaluators: 0, numberOfConEvaluators: 1, sumEvaluations: -0.5 });
+		expect(doc(q).chatRaters).toBe(1);
 	});
 });
 
@@ -149,8 +191,8 @@ describe('rating', () => {
 		await rate('dana', a, 0);
 		await rate('dana', b, 1);
 		await rate('boss', a, -0.5);
-		expect(doc(q).chatRaters).toBe(2);
-		expect(doc(a).evaluation).toMatchObject({ numberOfEvaluators: 2, numberOfProEvaluators: 0, numberOfConEvaluators: 1, sumEvaluations: -0.5 });
+		expect(doc(q).chatRaters).toBe(3);
+		expect(doc(a).evaluation).toMatchObject({ numberOfEvaluators: 3, numberOfProEvaluators: 1, numberOfConEvaluators: 1, sumEvaluations: 0.5 });
 	});
 
 	it('replaces an earlier rating, and does nothing when it arrives twice', async () => {
@@ -158,8 +200,8 @@ describe('rating', () => {
 		await rate('dana', id, -1);
 		await rate('dana', id, 1);
 		await rate('dana', id, 1);
-		expect(doc(id).evaluation).toMatchObject({ numberOfEvaluators: 1, numberOfProEvaluators: 1, numberOfConEvaluators: 0, sumEvaluations: 1, sumSquaredEvaluations: 1 });
-		expect(doc(q).chatRaters).toBe(1);
+		expect(doc(id).evaluation).toMatchObject({ numberOfEvaluators: 2, numberOfProEvaluators: 2, numberOfConEvaluators: 0, sumEvaluations: 2, sumSquaredEvaluations: 2 });
+		expect(doc(q).chatRaters).toBe(2);
 		expect(doc(id).consensus).toBe(doc(id).evaluation.agreement);
 	});
 
@@ -169,12 +211,11 @@ describe('rating', () => {
 		await rate('dana', id, 1);
 		expect(doc(id).evaluation?.numberOfEvaluators ?? 0).toBe(0);
 		expect(db.get(`evaluations/dana--${id}`)).toMatchObject({ evaluation: 1, parentId: q });
-		expect(doc(q).chatRaters).toBe(1);
+		expect(doc(q).chatRaters).toBe(2);
 	});
 
-	it('is refused for my own solution and for outsiders, and stores no e-mail', async () => {
+	it('is refused for outsiders, and stores no e-mail', async () => {
 		const id = await suggest('noa', 'Trees');
-		await expect(rate('noa', id, 1)).rejects.toMatchObject({ status: 400 });
 		await expect(rate('outsider', id, 1)).rejects.toMatchObject({ status: 403 });
 		await rate('dana', id, 1);
 		expect(JSON.stringify([db.get(`evaluations/dana--${id}`), doc(q), doc(id)])).not.toContain('@example.com');
@@ -229,7 +270,7 @@ describe('reopening', () => {
 		expect(doc(q).chatDecision).toBeUndefined();
 		expect(notices()).toEqual(['inAppNotifications/other']);
 		expect(doc('g').chatEvents).toMatchObject([{ kind: 'decided' }, { kind: 'reopened', questionId: q, byUid: 'dana' }]);
-		expect(doc(id).evaluation).toMatchObject({ numberOfEvaluators: 1 });
+		expect(doc(id).evaluation).toMatchObject({ numberOfEvaluators: 2 });
 		await rate('boss', id, 0.5);
 		await decide(user('boss'), 'g', q, [id]);
 		expect(doc(q).chatDecision).toMatchObject({ byUid: 'boss' });
@@ -248,6 +289,6 @@ describe('reopening', () => {
 it('keeps a suspended member from asking, suggesting, rating and ending', async () => {
 	const id = await suggest('noa', 'Trees');
 	db.set('chatSuspensions/dana--g', { uid: 'dana', placeId: 'g', until: Date.now() + 60_000, reason: 'spam' });
-	for (const attempt of [askQuestion(user('dana'), 'g', 'Again?'), suggest('dana', 'Benches'), rate('dana', id, 1), decide(user('dana'), 'g', q, [id])])
+	for (const attempt of [turnIntoQuestion(user('dana'), 'g', say('m', 'dana', 'Again?')), suggest('dana', 'Benches'), rate('dana', id, 1), decide(user('dana'), 'g', q, [id])])
 		await expect(attempt).rejects.toMatchObject({ status: 403 });
 });

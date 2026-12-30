@@ -19,6 +19,7 @@
 		ondelete,
 		onhide,
 		onreport,
+		onask,
 		onpick,
 		onclose,
 	}: {
@@ -44,6 +45,8 @@
 		onhide?: () => void;
 		/** Report this message to the admins. */
 		onreport?: () => void;
+		/** Turn this message into a question to the group. */
+		onask?: () => void;
 		onpick: (emoji: string) => void;
 		onclose: () => void;
 	} = $props();
@@ -150,6 +153,11 @@
 				</a>
 			{/if}
 		</div>
+		{#if onask}
+			<div class="picker__votes picker__ask">
+				<button type="button" onclick={onask}><Icon name="question" size={20} />{$t('Turn into a question')}</button>
+			</div>
+		{/if}
 	{/if}
 </dialog>
 
@@ -207,6 +215,15 @@
 				outline: 2px solid var(--chat-unread);
 				outline-offset: -2px;
 			}
+		}
+	}
+	.picker__ask {
+		padding: 2px 10px 10px;
+
+		button {
+			border-color: var(--question-border);
+			color: var(--question);
+			font-weight: 600;
 		}
 	}
 	.picker__bar {

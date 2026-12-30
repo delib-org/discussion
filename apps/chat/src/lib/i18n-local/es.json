@@ -257,8 +257,6 @@
   "Accepted": "Aceptada",
   "Add the solution": "Añadir la solución",
   "Agreement score": "Acuerdo",
-  "Ask the group": "Preguntar al grupo",
-  "Ask the group a question": "Hacer una pregunta al grupo",
   "Back to the group": "Volver al grupo",
   "Choose at least one solution": "Elige al menos una solución",
   "Choose what is accepted": "Elegir lo que se acepta",
@@ -268,7 +266,6 @@
   "Everybody suggests solutions and rates them. In the end you choose what is accepted.": "Todos proponen soluciones y las valoran. Al final tú eliges lo que se acepta.",
   "Failed to save": "No se pudo guardar",
   "Failed to send": "No se pudo enviar",
-  "For example: how do we improve the garden?": "Por ejemplo: ¿cómo mejoramos el jardín?",
   "How many solutions to choose": "Cuántas soluciones elegir",
   "In the middle": "En el medio",
   "Keep rating": "Seguir valorando",
@@ -326,7 +323,6 @@
   "Your solution": "Tu solución",
   "Your suggestion": "Tu propuesta",
   "Your question": "Tu pregunta",
-  "Ask": "Preguntar",
   "{{count}} against": "{{count}} en contra",
   "{{count}} for": "{{count}} a favor",
   "{{count}} in the middle": "{{count}} en el medio",
@@ -336,5 +332,12 @@
   "The result will be removed from the chat, and everybody can suggest and rate again. The ratings are kept.": "El resultado se quitará del chat y todos podrán volver a proponer y valorar. Las valoraciones se conservan.",
   "You reopened the discussion \"{{question}}\"": "Has reabierto el debate \"{{question}}\"",
   "{{name}} reopened the discussion \"{{question}}\"": "{{name}} ha reabierto el debate \"{{question}}\"",
-  "Only the person who asked and admins can reopen the discussion": "Solo quien preguntó y los administradores pueden reabrir el debate"
+  "Only the person who asked and admins can reopen the discussion": "Solo quien preguntó y los administradores pueden reabrir el debate",
+  "Turn into a question": "Convertir en pregunta",
+  "A question can have up to {{count}} characters. Shorten it first.": "Una pregunta puede tener hasta {{count}} caracteres. Hay que acortarla primero.",
+  "You turned a message into a question: \"{{question}}\"": "Has convertido un mensaje en pregunta: \"{{question}}\"",
+  "{{name}} turned a message into a question: \"{{question}}\"": "{{name}} ha convertido un mensaje en pregunta: \"{{question}}\"",
+  "This message became a question. New ideas go there, as solutions.": "Este mensaje se convirtió en una pregunta. Las ideas nuevas se añaden allí, como soluciones.",
+  "Go to the question": "Ir a la pregunta",
+  "Only the person who wrote it and admins can turn a message into a question": "Solo quien escribió el mensaje y los administradores pueden convertirlo en pregunta"
 }

@@ -1,5 +1,5 @@
 /**
- * Questions to a group (admin SDK, like every write): asking, suggesting and
+ * Questions to a group (admin SDK, like every write): making one of a message, suggesting and
  * changing a solution, rating, ending with what was chosen, and opening again.
  * Spec: docs/ia/chat-groups-communities.md §22.
  */
@@ -8,11 +8,12 @@ import { Collections, SourceApp, StatementType, createStatementObject, getRandom
 import type { Evaluation, Role, Statement } from '@freedi/shared-types';
 import { FieldValue, type Transaction } from 'firebase-admin/firestore';
 import { addEvent, eventsOf, type GroupEvent } from '$lib/groups/events';
-import { branchParents, canPost, canReact, isGroup, isGroupQuestion, subscriptionIdOf } from '$lib/groups/model';
+import { branchParents, canPost, canReact, isGroup, isGroupQuestion, isMessage } from '$lib/groups/model';
 import {
 	MAX_QUESTION_LENGTH,
 	MAX_SOLUTIONS,
 	MAX_SOLUTION_LENGTH,
+	OWN_RATING,
 	cleanText,
 	decisionOf,
 	isSolution,
@@ -22,14 +23,18 @@ import {
 	type GroupQuestion,
 	type Rating,
 } from '$lib/groups/questions';
-import { slowModeOf, slowModePlace, waitsInSlowMode, type LastMessage } from '$lib/groups/slowMode';
+import { isHidden } from '$lib/groups/hidden';
+import { fullText, linesFrom } from '$lib/groups/messageText';
+import { slowModeOf, slowModePlace, waitsInSlowMode } from '$lib/groups/slowMode';
 import { getStatement } from './conversation';
 import { adminDb } from './firebaseAdmin';
 import { readAccessOf } from './groups';
+import { readParagraphs } from './messageBody';
+import { HIDDEN } from './messageEdit';
 import { takeBackDecided, tellDecided } from './questionNotices';
 import { writeInTurn } from './slowMode';
 import { refuseSuspended } from './suspensions';
-import { afterQuestion, countRating } from './withoutFunctions';
+import { countRating } from './withoutFunctions';
 import type { SessionUser } from './writeActions';
 
 const statementRef = (id: string) => adminDb.collection(Collections.statements).doc(id);
@@ -103,40 +108,89 @@ function build(user: SessionUser, group: Statement, statement: string, place: { 
 
 const waitOf = ({ group, role, communityRole }: Place) => (waitsInSlowMode(role, communityRole) ? slowModeOf(group) : 0);
 
-/** Asks the group. In slow mode a question is a message like any other. */
-export async function askQuestion(
-	user: SessionUser,
-	groupId: string,
-	value: string,
-): Promise<{ questionId: string; lastMessage: LastMessage }> {
-	const text = checkedText(value, MAX_QUESTION_LENGTH);
-	const place = await groupFor(user, groupId, 'post');
-	const { group } = place;
-	const question: GroupQuestion = {
-		...build(user, group, text, {
-			type: StatementType.question,
-			parentId: groupId,
-			parents: [...(group.parents ?? []), groupId],
-		}),
-		chatSolutions: 0,
-		chatRaters: 0,
-	};
-	// A community admin may ask in a group without being a member of it.
-	const mine = adminDb.collection(Collections.statementsSubscribe).doc(subscriptionIdOf(user.uid, groupId));
-	const isMember = (await mine.get()).exists;
+/**
+ * Turns a message of the group's conversation into a question to the group. It
+ * is the same document, so it keeps its place, was counted as unread already and
+ * costs no turn in slow mode. `value` are the writer's new words for it: an admin
+ * who does this to somebody else's message does not change what they wrote.
+ */
+export async function turnIntoQuestion(user: SessionUser, groupId: string, messageId: string, value?: string): Promise<void> {
+	if (!messageId || messageId.includes('/')) throw error(404, 'Message not found');
+	const { role, communityRole } = await groupFor(user, groupId, 'post');
 
-	const at = await writeInTurn(user.uid, slowModePlace({ groupId }), waitOf(place), (tx) => {
-		tx.create(statementRef(question.statementId), question);
-		// Freedi's functions count messages and answers as unread, but not questions.
-		tx.update(statementRef(groupId), { descendantMessageCount: FieldValue.increment(1) });
-		if (isMember) tx.update(mine, { seenMessageCount: FieldValue.increment(1) });
+	await adminDb.runTransaction(async (tx) => {
+		const message = (await tx.get(statementRef(messageId))).data() as Statement | undefined;
+		if (!message || message.parentId !== groupId) throw error(404, 'Message not found');
+		// Somebody else was faster, or it was pressed twice.
+		if (isGroupQuestion(message)) return;
+		if (!isMessage(message)) throw error(404, 'Message not found');
+		if (!mayDecide(message, user.uid, role, communityRole)) throw error(403, 'Only the person who wrote it and admins can turn a message into a question');
+		if (message.deletedAt) throw error(409, 'This message was deleted');
+		const hidden = (await tx.get(adminDb.collection(HIDDEN).doc(messageId))).exists;
+		if (hidden || isHidden(message)) throw error(409, 'This message was hidden by an admin');
+		const group = (await tx.get(statementRef(groupId))).data() as Statement | undefined;
+		if (!group) throw error(404, 'Group not found');
+		const paragraphs = await readParagraphs(tx, messageId);
+
+		const before = cleanText(fullText(linesFrom(paragraphs.map((p) => p.data))(message)));
+		const text = checkedText(message.creatorId === user.uid && value !== undefined ? value : before, MAX_QUESTION_LENGTH);
+		const now = Date.now();
+		const byName = user.displayName ?? 'Anonymous';
+		const event: GroupEvent = { id: getRandomUID(), kind: 'asked', questionId: messageId, question: text, byUid: user.uid, byName, at: now };
+		tx.update(statementRef(messageId), {
+			statementType: StatementType.question,
+			statement: text,
+			// The question is one line: the later ones are in it now.
+			description: FieldValue.delete(),
+			sourceApp: SourceApp.CHAT,
+			chatSolutions: 0,
+			chatRaters: 0,
+			chatReplies: message.descendantMessageCount ?? 0,
+			lastUpdate: now,
+			...(text !== before && { editedAt: now }),
+		});
+		for (const { ref } of paragraphs) tx.delete(ref);
+		tx.update(statementRef(groupId), {
+			chatEvents: addEvent(eventsOf(group), event),
+			lastUpdate: now,
+			// The preview in the chat list.
+			...(group.lastSubStatements && {
+				lastSubStatements: group.lastSubStatements.map(({ description, ...entry }) =>
+					entry.statementId === messageId
+						? { ...entry, statement: text, statementType: StatementType.question }
+						: { ...entry, ...(description !== undefined && { description }) },
+				),
+			}),
+		});
 	});
-	await afterQuestion(question);
-
-	return { questionId: question.statementId, lastMessage: { at, now: Date.now() } };
 }
 
-/** Adds a solution of my own to a question that is still open. */
+/** Whether this person rated a solution of this question before. */
+async function ratedBefore(tx: Transaction, uid: string, questionId: string): Promise<boolean> {
+	return !(await tx.get(evaluations().where('parentId', '==', questionId).where('evaluatorId', '==', uid).limit(1))).empty;
+}
+
+const ratingRef = (uid: string, solutionId: string) => evaluations().doc(`${uid}--${solutionId}`);
+
+function saveRating(tx: Transaction, user: SessionUser, questionId: string, solutionId: string, rating: Rating): void {
+	const ref = ratingRef(user.uid, solutionId);
+	const saved: Evaluation = {
+		evaluationId: ref.id,
+		statementId: solutionId,
+		parentId: questionId,
+		evaluatorId: user.uid,
+		// Anybody signed in can read a rating in Freedi: no e-mail address in it.
+		evaluator: { uid: user.uid, displayName: user.displayName ?? 'Anonymous', isAnonymous: false },
+		evaluation: rating,
+		updatedAt: Date.now(),
+	};
+	tx.set(ref, saved);
+}
+
+/**
+ * Adds a solution of my own to a question that is still open. It starts with my
+ * highest rating. I can change that: somebody may write down an idea of others.
+ */
 export async function suggestSolution(user: SessionUser, groupId: string, questionId: string, value: string): Promise<string> {
 	const text = checkedText(value, MAX_SOLUTION_LENGTH);
 	const place = await groupFor(user, groupId, 'post');
@@ -149,8 +203,14 @@ export async function suggestSolution(user: SessionUser, groupId: string, questi
 	await writeInTurn(user.uid, slowModePlace({ groupId, branchId: questionId }), waitOf(place), async (tx) => {
 		const question = await openQuestion(tx, groupId, questionId);
 		if (solutionCountOf(question) >= MAX_SOLUTIONS) throw error(409, 'This question has enough solutions');
+		const isRater = await ratedBefore(tx, user.uid, questionId);
 		tx.create(statementRef(solution.statementId), solution);
-		tx.update(statementRef(questionId), { chatSolutions: FieldValue.increment(1) });
+		tx.update(statementRef(questionId), {
+			chatSolutions: FieldValue.increment(1),
+			...(!isRater && { chatRaters: FieldValue.increment(1) }),
+		});
+		saveRating(tx, user, questionId, solution.statementId, OWN_RATING);
+		countRating(tx, statementRef(solution.statementId), solution, undefined, OWN_RATING);
 	});
 
 	return solution.statementId;
@@ -173,29 +233,14 @@ export async function editSolution(user: SessionUser, groupId: string, questionI
 /** Sets this person's rating of a solution. Sent as it is, not as a change, so a request that arrives twice does nothing. */
 export async function rateSolution(user: SessionUser, groupId: string, questionId: string, solutionId: string, rating: Rating): Promise<void> {
 	await groupFor(user, groupId, 'rate');
-	const ref = evaluations().doc(`${user.uid}--${solutionId}`);
 	await adminDb.runTransaction(async (tx) => {
 		await openQuestion(tx, groupId, questionId);
 		const solution = await solutionOf(tx, questionId, solutionId);
-		if (solution.creatorId === user.uid) throw error(400, 'You cannot rate your own solution');
-		const before = (await tx.get(ref)).data() as Evaluation | undefined;
+		const before = (await tx.get(ratingRef(user.uid, solutionId))).data() as Evaluation | undefined;
 		if (before?.evaluation === rating) return;
-		const others = before
-			? null
-			: await tx.get(evaluations().where('parentId', '==', questionId).where('evaluatorId', '==', user.uid).limit(1));
-
-		const saved: Evaluation = {
-			evaluationId: ref.id,
-			statementId: solutionId,
-			parentId: questionId,
-			evaluatorId: user.uid,
-			// Anybody signed in can read a rating in Freedi: no e-mail address in it.
-			evaluator: { uid: user.uid, displayName: user.displayName ?? 'Anonymous', isAnonymous: false },
-			evaluation: rating,
-			updatedAt: Date.now(),
-		};
-		tx.set(ref, saved);
-		if (others?.empty) tx.update(statementRef(questionId), { chatRaters: FieldValue.increment(1) });
+		const isRater = before !== undefined || (await ratedBefore(tx, user.uid, questionId));
+		saveRating(tx, user, questionId, solutionId, rating);
+		if (!isRater) tx.update(statementRef(questionId), { chatRaters: FieldValue.increment(1) });
 		countRating(tx, statementRef(solutionId), solution, before?.evaluation, rating);
 	});
 }
