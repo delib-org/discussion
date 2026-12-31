@@ -26,13 +26,13 @@ def twaManifest = [
     launchUrl: '/', // The start path for the TWA. Must be relative to the domain.
     name: 'WizCol-Chat', // The application name.
     launcherName: 'WizCol-Chat', // The name shown on the Android Launcher.
-    themeColor: '#0E1116', // The color used for the status bar.
-    themeColorDark: '#0E1116', // The color used for the dark status bar.
-    navigationColor: '#0E1116', // The color used for the navigation bar.
-    navigationColorDark: '#0E1116', // The color used for the dark navbar.
-    navigationDividerColor: '#0E1116', // The navbar divider color.
-    navigationDividerColorDark: '#0E1116', // The dark navbar divider color.
-    backgroundColor: '#0E1116', // The color used for the splash screen background.
+    themeColor: '#044458', // The color used for the status bar.
+    themeColorDark: '#044458', // The color used for the dark status bar.
+    navigationColor: '#044458', // The color used for the navigation bar.
+    navigationColorDark: '#044458', // The color used for the dark navbar.
+    navigationDividerColor: '#044458', // The navbar divider color.
+    navigationDividerColorDark: '#044458', // The dark navbar divider color.
+    backgroundColor: '#044458', // The color used for the splash screen background.
     enableNotifications: true, // Set to true to enable notification delegation.
     // Every shortcut must include the following fields:
     // - name: String that will show up in the shortcut.
