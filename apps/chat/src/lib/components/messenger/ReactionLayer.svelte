@@ -1,5 +1,6 @@
 <!-- What opens over a conversation for its reactions and votes: the bar, who reacted, and an error. -->
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { fullText } from '$lib/groups/messageText';
 	import type { Statement } from '@freedi/shared-types';
 	import type { MessageReactions } from '$lib/groups/messageReactions.svelte';
@@ -16,6 +17,8 @@
 		uid,
 		names,
 		canReact,
+		onReply,
+		mayReply,
 		branchHrefOf,
 		onEdit,
 		onDelete,
@@ -32,6 +35,9 @@
 		uid: string;
 		names: Map<string, string>;
 		canReact: boolean;
+		/** Quotes a message in the box. */
+		onReply?: (message: Statement) => void;
+		mayReply?: (message: Statement) => boolean;
 		/** Where to reply to a message in a branch, when I may. */
 		branchHrefOf?: (message: Statement) => string | undefined;
 		/** Puts one of my messages in the box to change it. */
@@ -50,6 +56,13 @@
 	} = $props();
 
 	const shown = $derived(messages.find((m) => m.statementId === reactions.shownId));
+	/** For what goes on in the text box: it cannot get the focus while the menu is open. */
+	async function inBox(act: (message: Statement) => void, message: Statement) {
+		reactions.target = null;
+		await tick();
+		act(message);
+	}
+
 	const onShown = $derived(shown ? reactions.of(shown) : {});
 </script>
 
@@ -68,12 +81,10 @@
 				}
 			: undefined}
 		text={fullText(message)}
+		onreply={onReply && (mayReply?.(message) ?? true) ? () => inBox(onReply, message) : undefined}
 		branchHref={branchHrefOf?.(message)}
 		onedit={onEdit && message.creatorId === uid
-			? () => {
-					onEdit(message);
-					reactions.target = null;
-				}
+			? () => inBox(onEdit, message)
 			: undefined}
 		ondelete={onDelete && message.creatorId === uid
 			? () => {

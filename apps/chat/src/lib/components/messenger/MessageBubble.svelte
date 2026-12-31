@@ -218,32 +218,32 @@
 		</button>
 	{/if}
 	{#if !gone && onEdit}
-		<button type="button" class="msg__reply" onclick={() => onEdit(message)} aria-label={$t('Edit')} title={$t('Edit')}>
+		<button type="button" class="msg__reply msg__more" onclick={() => onEdit(message)} aria-label={$t('Edit')} title={$t('Edit')}>
 			<Icon name="edit" size={18} />
 		</button>
 	{/if}
 	{#if !gone && onDelete}
-		<button type="button" class="msg__reply" onclick={() => onDelete(message)} aria-label={$t('Delete')} title={$t('Delete')}>
+		<button type="button" class="msg__reply msg__more" onclick={() => onDelete(message)} aria-label={$t('Delete')} title={$t('Delete')}>
 			<Icon name="trash" size={18} />
 		</button>
 	{/if}
 	{#if !gone && onModerate}
-		<button type="button" class="msg__reply" onclick={() => onModerate(message)} aria-label={$t('Hide')} title={$t('Hide')}>
+		<button type="button" class="msg__reply msg__more" onclick={() => onModerate(message)} aria-label={$t('Hide')} title={$t('Hide')}>
 			<Icon name="eyeOff" size={18} />
 		</button>
 	{/if}
 	{#if !gone && onReport}
-		<button type="button" class="msg__reply" onclick={() => onReport(message)} aria-label={$t('Report')} title={$t('Report')}>
+		<button type="button" class="msg__reply msg__more" onclick={() => onReport(message)} aria-label={$t('Report')} title={$t('Report')}>
 			<Icon name="flag" size={18} />
 		</button>
 	{/if}
 	{#if !gone && branchHref}
-		<a class="msg__reply" href={branchHref} aria-label={$t('Reply in branch')} title={$t('Reply in branch')}>
+		<a class="msg__reply msg__more" href={branchHref} aria-label={$t('Reply in branch')} title={$t('Reply in branch')}>
 			<Icon name="branch" size={18} flipInRtl />
 		</a>
 	{/if}
 	{#if !gone && onAsk}
-		<button type="button" class="msg__reply msg__ask" onclick={() => onAsk(message)}>
+		<button type="button" class="msg__reply msg__more msg__ask" onclick={() => onAsk(message)}>
 			<Icon name="question" size={18} />{$t('Turn into a question')}
 		</button>
 	{/if}
@@ -501,6 +501,12 @@
 			:global([dir='rtl']) & {
 				padding: 0 8px 0 11px;
 			}
+		}
+	}
+	// A narrow window with a mouse has no room for them all beside the bubble: the menu of the first button has the rest.
+	@media (hover: hover) and (max-width: 899px) {
+		.msg--can-react .msg__more {
+			display: none;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
