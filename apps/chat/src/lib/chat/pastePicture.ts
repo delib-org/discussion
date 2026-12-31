@@ -3,11 +3,22 @@ import { getRandomUID } from '@freedi/shared-types';
 import { currentUser, storageAuthed } from '$lib/firebaseClient';
 import { picturePath } from './pictures';
 
-/** The longer side, in pixels. Enough to read a screenshot, small enough for a phone. */
-const MAX_SIDE = 1920;
 /** Freedi's Storage rules refuse 5 MB and more. */
 const MAX_BYTES = 5 * 1024 * 1024 - 1;
-const QUALITY = 0.85;
+/** What a picture should weigh at most: quick to open on a phone, and cheap to keep. */
+export const TARGET_BYTES = 300 * 1024;
+/**
+ * The longer side in pixels and the quality, from best to lightest. More
+ * compression comes before fewer pixels, which keeps the words of a screenshot readable.
+ */
+export const STEPS = [
+	{ side: 1920, quality: 0.85 },
+	{ side: 1920, quality: 0.7 },
+	{ side: 1920, quality: 0.5 },
+	{ side: 1600, quality: 0.6 },
+	{ side: 1280, quality: 0.6 },
+	{ side: 1280, quality: 0.45 },
+] as const;
 const ENDING: Record<string, string> = {
 	'image/webp': 'webp',
 	'image/png': 'png',
@@ -32,29 +43,55 @@ export function picturesAmong(files: Iterable<File>): File[] {
 }
 
 /** The size to draw a picture in: never larger than it is. */
-export function fitSize(width: number, height: number, max = MAX_SIDE): { width: number; height: number } {
+export function fitSize(width: number, height: number, max: number): { width: number; height: number } {
 	const scale = Math.min(1, max / Math.max(width, height));
 
 	return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
 }
 
-/** Smaller, and drawn anew, which also leaves out where a photo was taken. A GIF stays as it is, or it would stop moving. */
-async function prepare(file: File): Promise<Blob> {
-	if (file.type === 'image/gif') return file;
-	const bitmap = await createImageBitmap(file);
+/** The first try that is light enough, or else the lightest of all. */
+export async function lightest(draw: (side: number, quality: number) => Promise<Blob>, target = TARGET_BYTES): Promise<Blob> {
+	let best: Blob | null = null;
+	for (const { side, quality } of STEPS) {
+		const blob = await draw(side, quality);
+		if (!best || blob.size < best.size) best = blob;
+		if (best.size <= target) break;
+	}
+
+	return best as Blob;
+}
+
+/** Draws the picture in this size. WebP, or JPEG where the browser cannot write WebP. */
+async function drawn(bitmap: ImageBitmap, side: number, quality: number): Promise<Blob> {
 	const canvas = document.createElement('canvas');
-	Object.assign(canvas, fitSize(bitmap.width, bitmap.height));
+	Object.assign(canvas, fitSize(bitmap.width, bitmap.height, side));
 	const context = canvas.getContext('2d');
 	if (!context) throw new Error('No canvas');
+	context.imageSmoothingQuality = 'high';
 	context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-	bitmap.close();
-	const as = (type: string) => new Promise<Blob | null>((done) => canvas.toBlob(done, type, QUALITY));
-	// Safari cannot write WebP and gives a PNG instead, which can be large.
-	const small = await as('image/webp');
-	const blob = small && small.size <= MAX_BYTES ? small : await as('image/jpeg');
+	const as = (type: string) => new Promise<Blob | null>((done) => canvas.toBlob(done, type, quality));
+	// Safari gives a PNG instead of WebP: good for a simple picture, heavy for a photo.
+	const first = await as('image/webp');
+	if (first && (first.type === 'image/webp' || first.size <= TARGET_BYTES)) return first;
+	// JPEG has no transparency, and would show it black.
+	context.globalCompositeOperation = 'destination-over';
+	context.fillStyle = '#fff';
+	context.fillRect(0, 0, canvas.width, canvas.height);
+	const blob = await as('image/jpeg');
 	if (!blob) throw new Error('The picture could not be drawn');
 
 	return blob;
+}
+
+/** Lighter, and drawn anew, which also leaves out where a photo was taken. A GIF stays as it is, or it would stop moving. */
+export async function prepare(file: File): Promise<Blob> {
+	if (file.type === 'image/gif') return file;
+	const bitmap = await createImageBitmap(file);
+	try {
+		return await lightest((side, quality) => drawn(bitmap, side, quality));
+	} finally {
+		bitmap.close();
+	}
 }
 
 /** Stores the picture and returns its address. */
