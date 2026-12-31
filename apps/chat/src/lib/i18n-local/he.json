@@ -371,5 +371,7 @@
   "The picture could not be added. Try again.": "הוספת התמונה נכשלה. נסו שוב.",
   "This picture is too large": "התמונה גדולה מדי",
   "At most {{count}} pictures in one message": "עד {{count}} תמונות בהודעה אחת",
-  "Pictures are left out of the question.": "תמונות לא נכללות בשאלה."
+  "Pictures are left out of the question.": "תמונות לא נכללות בשאלה.",
+  "Drop the picture to add it": "שחררו את התמונה כדי להוסיף אותה",
+  "Only pictures can be added this way": "אפשר להוסיף כך רק תמונות"
 }

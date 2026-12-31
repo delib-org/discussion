@@ -3,7 +3,7 @@ import { PictureTooLarge, uploadPicture } from '../pastePicture';
 import { PictureDraft } from '../pictureDraft.svelte';
 import { MAX_PICTURES } from '../pictures';
 
-vi.mock('../pastePicture', () => ({ PictureTooLarge: class extends Error {}, uploadPicture: vi.fn() }));
+vi.mock('../pastePicture', async (original) => ({ ...(await original<typeof import('../pastePicture')>()), uploadPicture: vi.fn() }));
 
 const picture = () => new File(['x'], 'x.png', { type: 'image/png' });
 
@@ -43,6 +43,16 @@ describe('PictureDraft', () => {
 		draft.add([picture(), picture()]);
 		expect(draft.uploads).toHaveLength(1);
 		expect(draft.problem).toBe('too-many');
+	});
+
+	it('takes the pictures among dropped files, and says that the rest was left out', async () => {
+		const draft = newDraft();
+		draft.drop([picture(), new File(['x'], 'x.pdf', { type: 'application/pdf' })]);
+		expect(draft.uploads).toHaveLength(1);
+		expect(draft.problem).toBe('not-a-picture');
+		await vi.waitFor(() => expect(added).toEqual(['address']));
+		draft.drop([picture()]);
+		expect(draft.problem).toBeNull();
 	});
 
 	it.each([

@@ -2,10 +2,10 @@
  * The pictures on their way into the message in the box: from the paste until
  * their address stands in the text. Whoever owns the text gets each address.
  */
-import { PictureTooLarge, uploadPicture } from './pastePicture';
+import { PictureTooLarge, picturesAmong, uploadPicture } from './pastePicture';
 import { MAX_PICTURES } from './pictures';
 
-export type PictureProblem = 'too-many' | 'too-large' | 'failed';
+export type PictureProblem = 'too-many' | 'too-large' | 'not-a-picture' | 'failed';
 
 export interface PictureUpload {
 	id: number;
@@ -34,6 +34,13 @@ export class PictureDraft {
 		const room = Math.max(0, MAX_PICTURES - this.#io.count() - this.uploads.length);
 		this.problem = files.length > room ? 'too-many' : null;
 		for (const file of files.slice(0, room)) void this.#upload(file);
+	}
+
+	/** Files dropped on the page, which can be of any kind. */
+	drop(files: File[]) {
+		const pictures = picturesAmong(files);
+		this.add(pictures);
+		if (pictures.length < files.length) this.problem ??= 'not-a-picture';
 	}
 
 	remove(id: number) {

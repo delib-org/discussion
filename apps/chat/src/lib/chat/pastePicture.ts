@@ -1,4 +1,4 @@
-/** From the clipboard to Storage. Browser only. */
+/** From the clipboard, or a dropped file, to Storage. Browser only. */
 import { getRandomUID } from '@freedi/shared-types';
 import { currentUser, storageAuthed } from '$lib/firebaseClient';
 import { picturePath } from './pictures';
@@ -24,7 +24,11 @@ export class PictureTooLarge extends Error {}
 export function pastedPictures(clipboard: Pick<DataTransfer, 'files' | 'getData'> | null): File[] {
 	if (!clipboard || clipboard.getData('text/plain').trim()) return [];
 
-	return [...clipboard.files].filter((file) => file.type.startsWith('image/'));
+	return picturesAmong(clipboard.files);
+}
+
+export function picturesAmong(files: Iterable<File>): File[] {
+	return [...files].filter((file) => file.type.startsWith('image/'));
 }
 
 /** The size to draw a picture in: never larger than it is. */

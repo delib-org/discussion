@@ -371,5 +371,7 @@
   "The picture could not be added. Try again.": "تصویر افزوده نشد. دوباره تلاش کنید.",
   "This picture is too large": "این تصویر خیلی بزرگ است",
   "At most {{count}} pictures in one message": "حداکثر {{count}} تصویر در هر پیام",
-  "Pictures are left out of the question.": "تصویرها در پرسش نمی‌آیند."
+  "Pictures are left out of the question.": "تصویرها در پرسش نمی‌آیند.",
+  "Drop the picture to add it": "تصویر را رها کنید تا افزوده شود",
+  "Only pictures can be added this way": "به این روش فقط می‌توان تصویر افزود"
 }
