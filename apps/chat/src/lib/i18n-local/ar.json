@@ -364,5 +364,12 @@
   "The top {{count}} solutions will be accepted": "ستُقبل أفضل {{count}} حلول",
   "The discussion \"{{question}}\" ended by its timer": "انتهى النقاش \"{{question}}\" حسب المؤقت",
   "Choose a time in the future, up to 90 days ahead": "يجب اختيار وقت في المستقبل، حتى 90 يومًا من الآن",
-  "Only the person who asked and admins see these buttons": "يرى هذه الأزرار فقط من طرح السؤال والمشرفون"
+  "Only the person who asked and admins see these buttons": "يرى هذه الأزرار فقط من طرح السؤال والمشرفون",
+  "Picture": "صورة",
+  "Remove picture": "إزالة الصورة",
+  "Adding the picture…": "جارٍ إضافة الصورة…",
+  "The picture could not be added. Try again.": "تعذّرت إضافة الصورة. حاول مرة أخرى.",
+  "This picture is too large": "هذه الصورة كبيرة جدًا",
+  "At most {{count}} pictures in one message": "{{count}} صور كحد أقصى في الرسالة الواحدة",
+  "Pictures are left out of the question.": "لا تُضاف الصور إلى السؤال."
 }

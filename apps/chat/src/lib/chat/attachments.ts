@@ -4,6 +4,7 @@
  * itself, or a small card with the file's name and the site it is on.
  */
 import { linksIn } from './links';
+import { isPicture, splitPictures } from './pictures';
 
 export type FileKind = 'pdf' | 'doc' | 'sheet' | 'slides' | 'drive' | 'archive' | 'audio' | 'video' | 'image';
 
@@ -11,7 +12,7 @@ export type Attachment =
 	| { type: 'image'; url: string }
 	| { type: 'file'; url: string; kind: FileKind; name: string; site: string };
 
-/** At most this many pictures and cards under one message. */
+/** At most this many linked pictures and files under one message. Pasted pictures come on top. */
 export const MAX_ATTACHMENTS = 4;
 
 const IMAGE = /\.(jpe?g|png|gif|webp|avif|bmp|svg)$/i;
@@ -73,7 +74,7 @@ export function attachmentOf(address: string): Attachment | null {
 	const name = fileName(url);
 	// Only a picture on a secure address is shown: an http one would make the page insecure.
 	if (IMAGE.test(url.pathname)) {
-		return url.protocol === 'https:'
+		return url.protocol === 'https:' || isPicture(address)
 			? { type: 'image', url: address }
 			: { type: 'file', url: address, kind: 'image', name, site: host };
 	}
@@ -91,15 +92,17 @@ export function attachmentOf(address: string): Attachment | null {
 export function attachmentsIn(text: string): Attachment[] {
 	const seen = new Set<string>();
 	const found: Attachment[] = [];
-	for (const part of linksIn(text)) {
+	const { words, pictures } = splitPictures(text);
+	for (const part of linksIn(words)) {
 		if (part.type !== 'link' || seen.has(part.url)) continue;
 		seen.add(part.url);
 		const attachment = attachmentOf(part.url);
 		if (attachment) found.push(attachment);
 		if (found.length === MAX_ATTACHMENTS) break;
 	}
+	const pasted = pictures.filter((url) => !seen.has(url)).map((url): Attachment => ({ type: 'image', url }));
 
-	return found;
+	return [...found, ...pasted];
 }
 
 /** The text the 📎 window puts in the message: what it is, then the address on a line of its own. */

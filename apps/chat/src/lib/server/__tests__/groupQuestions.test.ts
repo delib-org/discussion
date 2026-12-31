@@ -129,6 +129,20 @@ describe('turning a message into a question', () => {
 		expect(doc('m2')).toMatchObject({ statementType: 'question', statement: 'Trees?', creatorId: 'noa' });
 	});
 
+	it('leaves the pictures out, and is refused when there are no words', async () => {
+		const address = 'https://firebasestorage.googleapis.com/v0/b/b.appspot.com/o/statements%2Fg%2Fchat%2Fa.webp?alt=media&token=t';
+		say('m', 'dana', 'Which tree?', { description: address });
+		say('p1', 'dana', address, { parentId: 'm', statementType: 'paragraph', order: 0 });
+		await turnIntoQuestion(user('boss'), 'g', 'm');
+		expect(doc('m')).toMatchObject({ statementType: 'question', statement: 'Which tree?' });
+		expect(doc('m').editedAt).toBeUndefined();
+		say('m2', 'dana', '📷', { description: address });
+		say('p2', 'dana', address, { parentId: 'm2', statementType: 'paragraph', order: 0 });
+		await expect(turnIntoQuestion(user('boss'), 'g', 'm2')).rejects.toMatchObject({ status: 400 });
+		await turnIntoQuestion(user('dana'), 'g', 'm2', 'Which one is it?');
+		expect(doc('m2')).toMatchObject({ statement: 'Which one is it?' });
+	});
+
 	it('is refused to others, for long texts, and for what is gone or elsewhere', async () => {
 		const turn = (uid: string, id: string, group = 'g') => turnIntoQuestion(user(uid), group, id);
 		say('m', 'dana', 'Trees?');

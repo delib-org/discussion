@@ -364,5 +364,12 @@
   "The top {{count}} solutions will be accepted": "{{count}} راه‌حل برتر پذیرفته می‌شوند",
   "The discussion \"{{question}}\" ended by its timer": "بحث «{{question}}» با زمان‌سنج پایان یافت",
   "Choose a time in the future, up to 90 days ahead": "زمانی در آینده انتخاب کنید، حداکثر تا ۹۰ روز دیگر",
-  "Only the person who asked and admins see these buttons": "فقط پرسش‌کننده و مدیران این دکمه‌ها را می‌بینند"
+  "Only the person who asked and admins see these buttons": "فقط پرسش‌کننده و مدیران این دکمه‌ها را می‌بینند",
+  "Picture": "تصویر",
+  "Remove picture": "حذف تصویر",
+  "Adding the picture…": "در حال افزودن تصویر…",
+  "The picture could not be added. Try again.": "تصویر افزوده نشد. دوباره تلاش کنید.",
+  "This picture is too large": "این تصویر خیلی بزرگ است",
+  "At most {{count}} pictures in one message": "حداکثر {{count}} تصویر در هر پیام",
+  "Pictures are left out of the question.": "تصویرها در پرسش نمی‌آیند."
 }

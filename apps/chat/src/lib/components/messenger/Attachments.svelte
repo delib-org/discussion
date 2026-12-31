@@ -1,6 +1,7 @@
 <!-- The pictures and files a message links to: a picture is shown, a file gets a card with its name and site. -->
 <script lang="ts">
 	import { t } from '$lib/i18n';
+	import { isPicture } from '$lib/chat/pictures';
 	import { attachmentsIn, type Attachment, type FileKind } from '$lib/chat/attachments';
 
 	let { text }: { text: string } = $props();
@@ -24,7 +25,7 @@
 	function asCard(item: Attachment): Extract<Attachment, { type: 'file' }> {
 		if (item.type === 'file') return item;
 		const url = new URL(item.url);
-		const name = url.pathname.split('/').filter(Boolean).pop() ?? url.hostname;
+		const name = isPicture(item.url) ? $t('Picture') : (url.pathname.split('/').filter(Boolean).pop() ?? url.hostname);
 
 		return { type: 'file', url: item.url, kind: 'image', name, site: url.hostname.replace(/^www\./, '') };
 	}
@@ -61,6 +62,8 @@
 <style lang="scss">
 	.attachments {
 		display: grid;
+		// Not wider than the bubble, which on a phone is narrower than a picture.
+		grid-template-columns: minmax(0, 1fr);
 		gap: 6px;
 		margin-bottom: 6px;
 	}

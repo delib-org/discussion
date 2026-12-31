@@ -3,6 +3,7 @@
 	import type { Statement } from '@freedi/shared-types';
 	import { enhance } from '$app/forms';
 	import { goto } from '$app/navigation';
+	import { splitPictures } from '$lib/chat/pictures';
 	import { fullText } from '$lib/groups/messageText';
 	import { questionPath } from '$lib/groups/model';
 	import { MAX_QUESTION_LENGTH, cleanText } from '$lib/groups/questions';
@@ -17,12 +18,13 @@
 
 	// Nobody changes the words of somebody else, not even an admin.
 	const mine = $derived(message?.creatorId === uid);
+	const parts = $derived(splitPictures(message ? fullText(message) : ''));
 	const tooLong = $derived(cleanText(text).length > MAX_QUESTION_LENGTH);
 
 	$effect(() => {
 		if (message && dialog && !dialog.open) {
 			error = '';
-			text = cleanText(fullText(message));
+			text = cleanText(parts.words);
 			dialog.showModal();
 		} else if (!message && dialog?.open) dialog.close();
 	});
@@ -52,6 +54,7 @@
 			<h2 id="ask-title">{$t('Turn into a question')}</h2>
 			<p class="dialog__note">{$t('Everybody suggests solutions and rates them. In the end you choose what is accepted.')}</p>
 			<textarea name="text" rows="3" required readonly={!mine} dir="auto" bind:value={text} aria-label={$t('Your question')}></textarea>
+			{#if parts.pictures.length > 0}<p class="dialog__note">{$t('Pictures are left out of the question.')}</p>{/if}
 			{#if tooLong}<p class="dialog__error" role="alert">{$tp('A question can have up to {{count}} characters. Shorten it first.', { count: MAX_QUESTION_LENGTH })}</p>{/if}
 			{#if error}<p class="dialog__error" role="alert">{error}</p>{/if}
 			<div class="dialog__buttons">

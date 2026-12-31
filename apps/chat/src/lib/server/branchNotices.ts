@@ -7,7 +7,7 @@
 import { Collections, NotificationTriggerType, SourceApp } from '@freedi/shared-types';
 import type { NotificationType, Statement, StatementSubscription } from '@freedi/shared-types';
 import { branchFollowState } from '$lib/groups/branchFollow';
-import { fullText } from '$lib/groups/messageText';
+import { wordsOf } from '$lib/chat/pictures';
 import { branchPath } from '$lib/groups/model';
 import { adminDb } from './firebaseAdmin';
 import { othersIn, pushBody, pushTo, settingsOf } from './groupPush';
@@ -45,7 +45,7 @@ export async function notifyBranch(reply: Statement, root: Statement, tagged = n
 			parentId: root.statementId,
 			parentStatement: root.statement,
 			statementType: reply.statementType,
-			text: fullText(reply),
+			text: wordsOf(reply),
 			creatorId: reply.creatorId,
 			creatorName: reply.creator.displayName,
 			creatorImage: reply.creator.photoURL ?? null,

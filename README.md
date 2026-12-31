@@ -80,6 +80,7 @@ These need Cloud Functions, which a free project doesn't have. Try them on the
 - scores that update after people vote or add evidence
 - notifications in the bell (push messages for new group messages do work)
 - private invite links to a question
+- pictures pasted into a message (they need Firebase Storage, which a free project doesn't have)
 
 ## Make a change
 

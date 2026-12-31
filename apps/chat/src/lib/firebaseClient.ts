@@ -16,6 +16,7 @@ import type { FirebaseApp } from 'firebase/app';
 import type { Firestore } from 'firebase/firestore';
 import type { Auth, UserCredential } from 'firebase/auth';
 import type { Functions } from 'firebase/functions';
+import type { FirebaseStorage } from 'firebase/storage';
 import { clearBadge } from './badge';
 import { desktop, signInInBrowser } from './desktop';
 import { t } from './i18n';
@@ -25,6 +26,9 @@ import { tellOtherTabs } from './session';
 
 /** Cloud Functions region for callables (matches functionConfig.region). */
 export const FUNCTIONS_REGION = 'me-west1';
+
+/** Firebase tries for 10 minutes by default, while the message waits and nothing says why. */
+const STORAGE_RETRY_MS = 20_000;
 
 const firebaseConfig = {
 	apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -40,6 +44,7 @@ let appPromise: Promise<FirebaseApp> | null = null;
 let dbPromise: Promise<Firestore> | null = null;
 let authPromise: Promise<Auth> | null = null;
 let functionsPromise: Promise<Functions> | null = null;
+let storagePromise: Promise<FirebaseStorage> | null = null;
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
 /** `npm start` sets this to 'false', so localhost uses a real Firebase project. */
@@ -174,6 +179,26 @@ export async function functionsClient(): Promise<Functions> {
 	}
 
 	return functionsPromise;
+}
+
+/** Storage for pictures in messages, once we know who I am: the rules ask for a signed-in person. */
+export async function storageAuthed(): Promise<FirebaseStorage> {
+	storagePromise ??= (async () => {
+		const [app, a] = await Promise.all([getApp(), auth()]);
+		await a.authStateReady();
+		const { getStorage, connectStorageEmulator } = await import('firebase/storage');
+		const emulated = useEmulators();
+		const storage = emulated
+			? getStorage(app, `gs://${firebaseConfig.storageBucket || `${firebaseConfig.projectId}.appspot.com`}`)
+			: getStorage(app);
+		if (emulated) connectStorageEmulator(storage, '127.0.0.1', 9199);
+		storage.maxUploadRetryTime = STORAGE_RETRY_MS;
+		storage.maxOperationRetryTime = STORAGE_RETRY_MS;
+
+		return storage;
+	})();
+
+	return storagePromise;
 }
 
 /** Whether the client Firebase Auth SDK currently has a signed-in user. */
