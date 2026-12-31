@@ -4,12 +4,15 @@
 </script>
 
 <div class="empty">
-	<img class="empty__logo" src="/icons/wizcol-chat.svg" alt="" width="88" height="88" />
+	<img class="empty__logo" src="/icons/wizcol-chat.svg?v=discussion1" alt="" width="88" height="88" />
 	<h2 class="empty__name">WizCol Chat</h2>
 	<p class="empty__hint">{$t('Pick a chat to start')}</p>
 </div>
 
 <style lang="scss">
+	.empty__logo {
+		border-radius: 22%;
+	}
 	.empty {
 		flex: 1;
 		display: grid;
