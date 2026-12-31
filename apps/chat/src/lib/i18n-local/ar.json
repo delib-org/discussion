@@ -178,11 +178,7 @@
   "Scan with a phone to open this page there.": "امسح الرمز بهاتف لفتح هذه الصفحة عليه.",
   "QR code of this page": "رمز QR لهذه الصفحة",
   "Download": "تنزيل",
-  "Add a link": "إضافة رابط",
   "Link": "رابط",
-  "Paste a link to a file, picture or page": "الصق رابطًا لملف أو صورة أو صفحة",
-  "What is it? (optional)": "ما هذا؟ (اختياري)",
-  "This is not a web address. It should start with https://": "هذا ليس عنوان ويب. يجب أن يبدأ بـ ⁦https://⁩",
   "Add": "إضافة",
   "Open picture": "فتح الصورة",
   "A new version of the app is available.": "يتوفر إصدار جديد من التطبيق.",
@@ -373,5 +369,6 @@
   "At most {{count}} pictures in one message": "{{count}} صور كحد أقصى في الرسالة الواحدة",
   "Pictures are left out of the question.": "لا تُضاف الصور إلى السؤال.",
   "Drop the picture to add it": "أفلت الصورة لإضافتها",
-  "Only pictures can be added this way": "يمكن إضافة الصور فقط بهذه الطريقة"
+  "Only pictures can be added this way": "يمكن إضافة الصور فقط بهذه الطريقة",
+  "Add a picture": "إضافة صورة"
 }

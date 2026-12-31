@@ -178,11 +178,7 @@
   "Scan with a phone to open this page there.": "סרקו בטלפון כדי לפתוח בו את הדף הזה.",
   "QR code of this page": "קוד QR של הדף הזה",
   "Download": "הורדה",
-  "Add a link": "הוספת קישור",
   "Link": "קישור",
-  "Paste a link to a file, picture or page": "הדביקו קישור לקובץ, לתמונה או לדף",
-  "What is it? (optional)": "מה זה? (לא חובה)",
-  "This is not a web address. It should start with https://": "זו לא כתובת של אתר. היא צריכה להתחיל ב-⁦https://⁩",
   "Add": "הוספה",
   "Open picture": "פתיחת התמונה",
   "A new version of the app is available.": "יש גרסה חדשה של האפליקציה.",
@@ -373,5 +369,6 @@
   "At most {{count}} pictures in one message": "עד {{count}} תמונות בהודעה אחת",
   "Pictures are left out of the question.": "תמונות לא נכללות בשאלה.",
   "Drop the picture to add it": "שחררו את התמונה כדי להוסיף אותה",
-  "Only pictures can be added this way": "אפשר להוסיף כך רק תמונות"
+  "Only pictures can be added this way": "אפשר להוסיף כך רק תמונות",
+  "Add a picture": "הוספת תמונה"
 }

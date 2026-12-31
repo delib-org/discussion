@@ -36,7 +36,7 @@ export class PictureDraft {
 		for (const file of files.slice(0, room)) void this.#upload(file);
 	}
 
-	/** Files dropped on the page, which can be of any kind. */
+	/** Files dropped on the page or chosen with 📎, which can be of any kind. */
 	drop(files: File[]) {
 		const pictures = picturesAmong(files);
 		this.add(pictures);
