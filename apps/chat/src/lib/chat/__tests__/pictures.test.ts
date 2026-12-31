@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_ATTACHMENTS, attachmentsIn } from '../attachments';
-import { fitSize, pastedPictures } from '../pastePicture';
+import { STEPS, TARGET_BYTES, fitSize, lightest, pastedPictures } from '../pastePicture';
 import { MAX_PICTURES, PICTURE_SIGN, isPicture, joinPictures, splitPictures, textToSend, wordsOf } from '../pictures';
 import { putBack } from '$lib/groups/pending';
 import { descriptionOf, splitMessage } from '$lib/groups/messageText';
@@ -82,8 +82,25 @@ describe('pasting', () => {
 	});
 
 	it('makes a large picture smaller and keeps its shape', () => {
-		expect(fitSize(3840, 2160)).toEqual({ width: 1920, height: 1080 });
-		expect(fitSize(100, 50)).toEqual({ width: 100, height: 50 });
-		expect(fitSize(9000, 1)).toEqual({ width: 1920, height: 1 });
+		expect(fitSize(3840, 2160, 1920)).toEqual({ width: 1920, height: 1080 });
+		expect(fitSize(100, 50, 1920)).toEqual({ width: 100, height: 50 });
+		expect(fitSize(9000, 1, 1920)).toEqual({ width: 1920, height: 1 });
+	});
+
+	it('compresses more, then makes smaller, until a picture is light enough', async () => {
+		const sizes = async (weigh: (side: number, quality: number) => number) => {
+			const tried: string[] = [];
+			const blob = await lightest(async (side, quality) => {
+				tried.push(`${side} ${quality}`);
+
+				return { size: weigh(side, quality) } as Blob;
+			});
+
+			return { tried, size: blob.size };
+		};
+		expect(await sizes(() => TARGET_BYTES)).toEqual({ tried: ['1920 0.85'], size: TARGET_BYTES });
+		expect((await sizes((_, quality) => (quality < 0.8 ? 1000 : 10 * TARGET_BYTES))).tried).toEqual(['1920 0.85', '1920 0.7']);
+		// Never light enough: all were tried, and the lightest is taken.
+		expect(await sizes((side) => TARGET_BYTES + side)).toMatchObject({ tried: { length: STEPS.length }, size: TARGET_BYTES + 1280 });
 	});
 });
