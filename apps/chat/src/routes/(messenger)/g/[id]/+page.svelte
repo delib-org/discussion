@@ -590,7 +590,7 @@
 				}}
 			>
 				<SlowModeNote seconds={slowSeconds} exempt={slowExempt} wait={slow} />
-				<Composer {people} bind:text bind:replyTo bind:editing={own.editing} bind:inputEl disabled={sending || own.saving} waiting={slow.left > 0 || (sending && myWait > 0)} />
+				<Composer {groupId} {people} bind:text bind:replyTo bind:editing={own.editing} bind:inputEl disabled={sending || own.saving} waiting={slow.left > 0 || (sending && myWait > 0)} />
 			</form>
 		{:else if data.suspended}<!-- Said above. -->
 		{:else if data.isAnnouncements}

@@ -6,7 +6,7 @@
 import { getMessaging } from 'firebase-admin/messaging';
 import { Collections } from '@freedi/shared-types';
 import type { NotificationSettings, Statement, StatementSubscription } from '@freedi/shared-types';
-import { fullText } from '$lib/groups/messageText';
+import { wordsOf } from '$lib/chat/pictures';
 import { isActiveRole } from '$lib/groups/model';
 import { adminDb } from './firebaseAdmin';
 import { pushAllowed } from './pushAllowed';
@@ -76,7 +76,7 @@ export async function pushTo(
 }
 
 export const pushBody = (message: Statement): string =>
-	`${message.creator?.displayName ?? ''}: ${fullText(message)}`.slice(0, MAX_BODY_LENGTH);
+	`${message.creator?.displayName ?? ''}: ${wordsOf(message)}`.slice(0, MAX_BODY_LENGTH);
 
 export async function pushGroupMessage(message: Statement, tagged = new Set<string>()): Promise<void> {
 	const groupId = message.parentId;

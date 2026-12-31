@@ -1,5 +1,6 @@
 import { StatementType, getRandomUID } from '@freedi/shared-types';
 import type { Statement } from '@freedi/shared-types';
+import { joinPictures, splitPictures } from '$lib/chat/pictures';
 import type { Mention } from './mentions';
 import { descriptionOf, splitMessage } from './messageText';
 
@@ -13,7 +14,10 @@ export function parseNewId(value: unknown): string | undefined {
 
 /** The text box after a message was not sent: its text again, before what I typed since. */
 export function putBack(unsent: string, typedSince: string): string {
-	return [unsent, typedSince].filter((text) => text.trim()).join('\n');
+	const parts = [unsent, typedSince].map(splitPictures);
+	const words = parts.map((part) => part.words).filter((text) => text.trim());
+
+	return joinPictures(words.join('\n'), parts.flatMap((part) => part.pictures));
 }
 
 /**

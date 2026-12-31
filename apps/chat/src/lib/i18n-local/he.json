@@ -364,5 +364,11 @@
   "The top {{count}} solutions will be accepted": "{{count}} הפתרונות המובילים יתקבלו",
   "The discussion \"{{question}}\" ended by its timer": "הדיון \"{{question}}\" הסתיים לפי הטיימר",
   "Choose a time in the future, up to 90 days ahead": "יש לבחור זמן בעתיד, עד 90 יום מהיום",
-  "Only the person who asked and admins see these buttons": "רק מי ששאל/ה ומנהלים רואים את הכפתורים האלה"
+  "Only the person who asked and admins see these buttons": "רק מי ששאל/ה ומנהלים רואים את הכפתורים האלה",
+  "Picture": "תמונה",
+  "Remove picture": "הסרת התמונה",
+  "Adding the picture…": "התמונה בדרך…",
+  "The picture could not be added. Try again.": "הוספת התמונה נכשלה. נסו שוב.",
+  "This picture is too large": "התמונה גדולה מדי",
+  "At most {{count}} pictures in one message": "עד {{count}} תמונות בהודעה אחת"
 }

@@ -4,6 +4,7 @@
 	import { lastLineDirection } from '$lib/chat/direction';
 	import { clockTime } from '$lib/groups/dates';
 	import { goneText, isHidden } from '$lib/groups/hidden';
+	import { splitPictures } from '$lib/chat/pictures';
 	import { fullText } from '$lib/groups/messageText';
 	import { summarize, type Reactions } from '$lib/groups/reactions';
 	import { senderColour, type Ticks } from '$lib/groups/conversation';
@@ -79,9 +80,11 @@
 	const goneKey = $derived(goneText(message));
 	const gone = $derived(goneKey !== null);
 	const text = $derived(fullText(message));
+	/** Without the addresses of pasted pictures, which are shown as pictures. */
+	const words = $derived(splitPictures(text).words);
 	// Each line has its own direction. A last line that runs against the page has its free end on
 	// the other side, so the time gets a line of its own instead of a reserved gap.
-	const lastLine = $derived(lastLineDirection(text, message.mentions?.map((m) => m.name)));
+	const lastLine = $derived(lastLineDirection(words, message.mentions?.map((m) => m.name)));
 	const against = $derived(lastLine !== null && (lastLine === 'rtl') !== isRTL($lang));
 	const colour = $derived(senderColour(message.creatorId));
 	const replyColour = $derived(senderColour(quoted?.creatorId ?? message.replyTo?.creatorDisplayName ?? ''));
@@ -179,7 +182,7 @@
 			<Attachments {text} />
 		{/if}
 
-		<span class="msg__text">{#if goneKey}{$t(goneKey)}{:else}<LinkedText {text} mentions={message.mentions} />{/if}<span class="msg__spacer" aria-hidden="true"></span></span>
+		<span class="msg__text">{#if goneKey}{$t(goneKey)}{:else}<LinkedText text={words} mentions={message.mentions} />{/if}<span class="msg__spacer" aria-hidden="true"></span></span>
 
 		{#if onModerate && isHidden(message) && !message.deletedAt}
 			<button type="button" class="msg__restore" onclick={() => onModerate(message)}>{$t('Bring back')}</button>

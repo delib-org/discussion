@@ -7,6 +7,9 @@
 	import { fitHeight } from '$lib/chat/fitHeight';
 	import { isHttpUrl } from '$lib/chat/links';
 	import { linkLine } from '$lib/chat/attachments';
+	import { joinPictures, splitPictures, textToSend } from '$lib/chat/pictures';
+	import { pastedPictures } from '$lib/chat/pastePicture';
+	import { PictureDraft } from '$lib/chat/pictureDraft.svelte';
 	import { senderColour } from '$lib/groups/conversation';
 	import { SCREEN } from '$lib/screens';
 	import { matchPeople, mentionQuery } from '$lib/groups/mentions';
@@ -15,8 +18,12 @@
 	import Avatar from '$lib/components/Avatar.svelte';
 	import EmojiPanel from '$lib/components/EmojiPanel.svelte';
 	import Icon from './Icon.svelte';
+	import PicturePreviews from './PicturePreviews.svelte';
+
+	const MAX_LENGTH = 4000;
 
 	let {
+		groupId,
 		text = $bindable(''),
 		replyTo = $bindable(null),
 		editing = $bindable(null),
@@ -25,6 +32,9 @@
 		waiting = false,
 		inputEl = $bindable(),
 	}: {
+		/** Whose folder pasted pictures go to. */
+		groupId: string;
+		/** With the addresses of its pictures at the end; the box shows only the words. */
 		text?: string;
 		replyTo?: Statement | null;
 		/** My own message whose text is in the box: Save changes it instead of sending a new one. */
@@ -74,7 +84,7 @@
 			return;
 		}
 		const line = linkLine(address, linkTitle);
-		onTyped(text.trim() ? `${text.trimEnd()}\n${line}` : line);
+		onWords(words.trim() ? `${words.trimEnd()}\n${line}` : line);
 		closeLink();
 	}
 
@@ -87,6 +97,33 @@
 			e.preventDefault();
 			closeLink();
 		}
+	}
+
+	const split = $derived(splitPictures(text));
+	const words = $derived(split.words);
+	const pictures = $derived(split.pictures);
+	const draft = new PictureDraft({
+		groupId: () => groupId,
+		count: () => pictures.length,
+		addAddress: (address) => onTyped(joinPictures(words, [...pictures, address])),
+	});
+	const sendable = $derived(draft.uploads.length === 0 && (words.trim() !== '' || pictures.length > 0));
+
+	function onWords(value: string) {
+		onTyped(joinPictures(value, pictures));
+	}
+
+	function onPaste(e: ClipboardEvent) {
+		const files = pastedPictures(e.clipboardData);
+		if (files.length === 0) return;
+		e.preventDefault();
+		draft.add(files);
+	}
+
+	function removePicture(address: string) {
+		onTyped(joinPictures(words, pictures.filter((p) => p !== address)));
+		draft.problem = null;
+		inputEl?.focus();
 	}
 
 	let caret = $state(0);
@@ -117,6 +154,7 @@
 			caret = 0;
 			closedAt = -1;
 			refreshed = false;
+			draft.reset();
 		});
 	});
 
@@ -194,7 +232,7 @@
 		if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !touch) {
 			e.preventDefault();
 			// Submitting from here does not ask the button.
-			if (waiting && !editing) return;
+			if ((waiting && !editing) || !sendable) return;
 			(e.currentTarget as HTMLTextAreaElement).form?.requestSubmit();
 		}
 	}
@@ -286,6 +324,10 @@
 				</span>
 			</div>
 		{/if}
+		{#if pictures.length > 0}
+			<input type="hidden" name="text" value={textToSend(text)} />
+		{/if}
+		<PicturePreviews {pictures} {draft} onRemove={removePicture} />
 		<div class="composer__row">
 		<button
 			type="button"
@@ -312,18 +354,19 @@
 		</button>
 		<textarea
 			bind:this={inputEl}
-			bind:value={() => text, onTyped}
-			name="text"
+			bind:value={() => words, onWords}
+			name={pictures.length > 0 ? undefined : 'text'}
 			rows="1"
-			maxlength="4000"
-			required
-			dir={dirFor(text)}
+			maxlength={MAX_LENGTH - (text.length - words.length)}
+			required={pictures.length === 0}
+			dir={dirFor(words)}
 			placeholder={$t('Message')}
 			aria-label={$t('Message')}
 			aria-autocomplete="list"
 			aria-controls={matches.length > 0 ? 'mention-people' : undefined}
 			aria-activedescendant={matches.length > 0 ? `mention-${current}` : undefined}
 			onkeydown={onKeydown}
+			onpaste={onPaste}
 			oninput={moveCaret}
 			onkeyup={moveCaret}
 			onclick={moveCaret}
@@ -331,7 +374,7 @@
 		></textarea>
 		</div>
 	</div>
-	<button class="composer__send" disabled={disabled || (waiting && !editing) || !text.trim()} aria-label={editing ? $t('Save changes') : $t('Send')}>
+	<button class="composer__send" disabled={disabled || (waiting && !editing) || !sendable} aria-label={editing ? $t('Save changes') : $t('Send')}>
 		<Icon name={editing ? 'check' : 'send'} size={22} flipInRtl={!editing} filled={!editing} />
 	</button>
 </div>
