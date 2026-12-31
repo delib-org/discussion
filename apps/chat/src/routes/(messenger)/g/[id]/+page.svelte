@@ -544,6 +544,7 @@
 	uid={data.uid}
 	{names}
 	canReact={data.canReact}
+	onReply={data.canPost ? startReply : undefined}
 	onEdit={data.canPost ? own.startEdit : undefined}
 	onDelete={data.canPost || data.suspended ? own.askDelete : undefined}
 	onHide={(message) => (moderating = message)}

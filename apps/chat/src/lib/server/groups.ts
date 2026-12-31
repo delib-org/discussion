@@ -201,6 +201,20 @@ export interface CommunityLoad {
 	memberCount: number;
 }
 
+/** Without the latest message, which a group keeps for the chat list. */
+function withoutPreview(group: Statement): Statement {
+	const { lastSubStatements: _messages, ...card } = group;
+
+	return card;
+}
+
+function mayPreview(group: Statement, communityId: string, roles: Map<string, Role>): boolean {
+	const scope = group.accessScope;
+	const role = roles.get(group.statementId);
+
+	return canRead(group, roles.get(scope && scope !== 'open' ? scope : group.statementId), roles.get(communityId), role);
+}
+
 /** Screen 3 — a community, its groups and (for admins) people waiting to join. */
 export async function loadCommunity(id: string, uid: string): Promise<CommunityLoad> {
 	const community = await getStatement(id);
@@ -211,7 +225,7 @@ export async function loadCommunity(id: string, uid: string): Promise<CommunityL
 
 	// A non-member sees the community card and a Join button, never its groups.
 	if (!isActiveRole(role)) {
-		return { community, role, policy, canCreateGroup: false, groups: [], waiting: [], members: [], memberCount: await countMembers(id) };
+		return { community: withoutPreview(community), role, policy, canCreateGroup: false, groups: [], waiting: [], members: [], memberCount: await countMembers(id) };
 	}
 
 	const snap = await withTimeout(
@@ -221,9 +235,10 @@ export async function loadCommunity(id: string, uid: string): Promise<CommunityL
 	const groupDocs = snap.docs.map((d) => toStatement(d.data())).filter((g) => !g.hide);
 	const groupRoles = await rolesOf(uid, groupDocs.map((g) => g.statementId));
 
+	const inside = new Map([...groupRoles, [id, role as Role]]);
 	const groups = groupDocs
 		.map((group) => ({
-			group,
+			group: mayPreview(group, id, inside) ? group : withoutPreview(group),
 			role: groupRoles.get(group.statementId) ?? null,
 			policy: policyOf(group),
 			isAnnouncements: isAnnouncements(group),
@@ -291,6 +306,13 @@ export interface GroupLoad {
 	lastMessage: LastMessage;
 }
 
+/** An admin answers a request by name and picture; the address stays on the server. */
+function withoutEmail(sub: StatementSubscription): StatementSubscription {
+	const { email: _email, ...user } = sub.user;
+
+	return { ...sub, user, statement: toStatement(sub.statement) };
+}
+
 /** Everyone with a membership record at this group, split into active and waiting. */
 async function membersOf(statementId: string): Promise<{ active: MemberSummary[]; waiting: StatementSubscription[] }> {
 	const snap = await withTimeout(
@@ -301,7 +323,7 @@ async function membersOf(statementId: string): Promise<{ active: MemberSummary[]
 
 	return {
 		active: subs.filter((s) => isActiveRole(s.role)).map(toMemberSummary),
-		waiting: subs.filter((s) => s.role === Role.waiting),
+		waiting: subs.filter((s) => s.role === Role.waiting).map(withoutEmail),
 	};
 }
 
@@ -339,7 +361,7 @@ export async function readAccessOf(
 	const communityRole = roles.get(communityId) ?? null;
 	const roleAtScope = scopeId ? (roles.get(scopeId) ?? null) : role;
 
-	return { role, communityRole, readable: canRead(group, roleAtScope, communityRole) };
+	return { role, communityRole, readable: canRead(group, roleAtScope, communityRole, role) };
 }
 
 /** How far every other member has read, for the ticks of an open conversation. */
@@ -402,7 +424,7 @@ async function messagesUnder(parentId: string): Promise<Statement[]> {
 export async function loadGroup(id: string, uid: string): Promise<GroupLoad> {
 	const base = await openGroup(id, uid);
 	const { isAdmin } = base;
-	if (!base.canRead) return { ...base, messages: [], myVotes: {}, waiting: [], members: [], communityAdmins: [], readByAllUpTo: null, myLastRead: 0, lastMessage: { at: null, now: Date.now() } };
+	if (!base.canRead) return { ...base, group: withoutPreview(base.group), messages: [], myVotes: {}, waiting: [], members: [], communityAdmins: [], readByAllUpTo: null, myLastRead: 0, lastMessage: { at: null, now: Date.now() } };
 
 	const messages = await messagesUnder(id);
 	const [{ active, waiting }, myVotes, communityAdmins, lastMessage] = await Promise.all([

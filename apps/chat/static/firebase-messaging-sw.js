@@ -114,8 +114,8 @@ if (firebaseConfig.projectId && firebaseConfig.messagingSenderId) {
 
 		const options = {
 			body: data.body || '',
-			icon: '/icons/wizcol-chat-192.png',
-			badge: '/icons/wizcol-chat-48.png',
+			icon: '/icons/wizcol-chat-192.png?v=discussion1',
+			badge: '/icons/wizcol-chat-48.png?v=discussion1',
 			tag: data.tag || data.statementId || 'wizcol-chat',
 			// A newer message in the same group replaces the old notification; alert again.
 			renotify: Boolean(data.tag),

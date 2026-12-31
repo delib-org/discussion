@@ -25,7 +25,7 @@
 
 <main class="welcome">
 	<section class="welcome__card">
-		<img class="welcome__logo" src="/icons/wizcol-chat.svg" alt="" width="72" height="72" />
+		<img class="welcome__logo" src="/icons/wizcol-chat.svg?v=discussion1" alt="" width="72" height="72" />
 		<h2>{title}</h2>
 		{#if $waitingForBrowser}
 			<!-- Whoever closed the browser page can open it again. -->
@@ -43,6 +43,9 @@
 </main>
 
 <style lang="scss">
+	.welcome__logo {
+		border-radius: 22%;
+	}
 	.welcome {
 		flex: 1;
 		display: grid;

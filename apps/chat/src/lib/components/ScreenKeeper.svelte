@@ -9,7 +9,7 @@
 	import { navigating, page } from '$app/state';
 	import { SCREEN, forgetScreens, loadAhead, setShownPath } from '$lib/screens';
 	import { onSessionChange } from '$lib/session';
-	import { motionBetween } from '$lib/screenMotion';
+	import { ignoreInterruption, motionBetween } from '$lib/screenMotion';
 
 	let { signedIn }: { signedIn: boolean } = $props();
 
@@ -41,8 +41,7 @@
 				await navigation.complete;
 			});
 			// Skipped, e.g. because the next one already started: nothing to do.
-			transition.ready.catch(() => {});
-			transition.finished.catch(() => {});
+			ignoreInterruption(transition);
 		});
 	});
 

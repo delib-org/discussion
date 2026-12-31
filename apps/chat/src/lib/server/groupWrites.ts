@@ -15,16 +15,18 @@ import {
 	stampAccessScope,
 	statementToSimpleStatement,
 } from '@freedi/shared-types';
-import type { Statement, StatementSubscription, User } from '@freedi/shared-types';
+import type { Statement, StatementSubscription } from '@freedi/shared-types';
 import { FieldPath, FieldValue } from 'firebase-admin/firestore';
 import { adminDb } from './firebaseAdmin';
 import { getStatement } from './conversation';
+import { publicUser } from './people';
 import { readAccessOf, rolesOf } from './groups';
 import { checkMentions, mentionAudience, tellMentioned, type MentionAudience } from './mentions';
 import { writeParagraphs } from './messageBody';
 import { afterBranchReply, afterGroupMessage } from './withoutFunctions';
 import {
 	JoinPolicy,
+	type JoinableStatement,
 	TOP_PARENT,
 	accessFor,
 	announcementsIdOf,
@@ -58,16 +60,6 @@ export const MAX_NAME_LENGTH = 80;
 export const MAX_DESCRIPTION_LENGTH = 500;
 export const MAX_MESSAGE_LENGTH = 4000;
 
-function toUser(user: SessionUser): User {
-	return {
-		uid: user.uid,
-		displayName: user.displayName ?? 'Anonymous',
-		email: user.email,
-		photoURL: user.photoURL,
-		isAnonymous: false,
-	};
-}
-
 export function cleanName(name: string): string {
 	const trimmed = name.trim();
 	if (!trimmed) throw error(400, 'Name cannot be empty');
@@ -92,7 +84,8 @@ export function buildSubscription(statement: Statement, user: SessionUser, role:
 		statementId: statement.statementId,
 		userId: user.uid,
 		role,
-		user: toUser(user),
+		// Freedi's functions send email notices to this address.
+		user: { ...publicUser(user), email: user.email },
 		statement: statementToSimpleStatement(statement),
 		parentId: statement.parentId,
 		statementType: statement.statementType,
@@ -126,17 +119,18 @@ function buildContainer(
 		parentId: parent ? parent.statementId : TOP_PARENT,
 		topParentId: parent ? parent.topParentId || parent.statementId : id,
 		creatorId: user.uid,
-		creator: toUser(user),
+		creator: publicUser(user),
 		sourceApp: SourceApp.CHAT,
 	});
 	if (!base) throw error(500, 'Failed to build group');
 
 	const description = cleanDescription(input.description);
 	const access = accessFor(input.policy, kind);
-	const withMembership: Statement = {
+	const withMembership: JoinableStatement = {
 		...base,
 		...(description ? { description } : {}),
 		...(access ? { membership: { access } } : {}),
+		...(access && input.policy === JoinPolicy.open ? { chatJoin: JoinPolicy.open } : {}),
 	};
 
 	return stampAccessScope(withMembership, parent);
@@ -206,13 +200,13 @@ export async function join(user: SessionUser, statementId: string): Promise<Join
 	const current = roles.get(statementId);
 	if (current === Role.banned) throw error(403, 'You cannot join this group');
 	if (isActiveRole(current)) return 'already';
-	if (current === Role.waiting) return 'requested';
+	const role = roleOnJoin(policyOf(target));
+	if (current === Role.waiting && role === Role.waiting) return 'requested';
 
 	if (parentId && !isActiveRole(roles.get(parentId))) {
 		throw error(403, 'Join the community first');
 	}
 
-	const role = roleOnJoin(policyOf(target));
 	const batch = adminDb.batch();
 	const sub = buildSubscription(target, user, role);
 	batch.set(adminDb.collection(SUBSCRIPTIONS).doc(sub.statementsSubscribeId), sub);
@@ -358,7 +352,7 @@ export async function sendGroupMessage(
 	const roles = await rolesOf(user.uid, [groupId, group.parentId, ...(scopeId ? [scopeId] : [])]);
 	const role = roles.get(groupId);
 	const communityRole = roles.get(group.parentId);
-	const readable = canRead(group, scopeId ? roles.get(scopeId) : role, communityRole);
+	const readable = canRead(group, scopeId ? roles.get(scopeId) : role, communityRole, role);
 	if (!readable || !canPost(group, role, communityRole)) {
 		throw error(403, 'You cannot post in this group');
 	}
@@ -384,7 +378,7 @@ export async function sendGroupMessage(
 		parents: branch ? branchParents(branch) : [...(group.parents ?? []), groupId],
 		parentAccessScope: group.accessScope,
 		creatorId: user.uid,
-		creator: toUser(user),
+		creator: publicUser(user),
 		sourceApp: SourceApp.CHAT,
 	});
 	if (!base) throw error(500, 'Failed to build message');

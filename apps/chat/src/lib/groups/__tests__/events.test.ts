@@ -41,6 +41,25 @@ describe('timeline', () => {
 		expect(timeline([], [event('b', 2), event('a', 1)]).map((i) => i.id)).toEqual(['a', 'b']);
 	});
 
+	it('leaves out a line of a kind this version does not know, and shows the rest', () => {
+		// An open page keeps running the old code while the group gets lines of a newer one.
+		const unknown = { id: 'x', kind: 'fromTheFuture', byUid: 'dana', byName: 'Dana', at: NOON + 1 } as unknown as GroupEvent;
+		const items = timeline(rowsOf(NOON), [unknown, event('e', NOON + 2)]);
+		expect(items.map((i) => i.id)).toEqual(['m0', 'e']);
+	});
+
+	it('shows every kind it does know', () => {
+		const by = { byUid: 'dana', byName: 'Dana' };
+		const events: GroupEvent[] = [
+			event('renamed', 1),
+			{ id: 'slowMode', kind: 'slowMode', from: 0, to: 30, at: 2, ...by },
+			{ id: 'asked', kind: 'asked', questionId: 'q', question: 'Q', at: 3, ...by },
+			{ id: 'decided', kind: 'decided', questionId: 'q', question: 'Q', at: 4, ...by },
+			{ id: 'reopened', kind: 'reopened', questionId: 'q', question: 'Q', at: 5, ...by },
+		];
+		expect(timeline([], events).map((i) => i.id)).toEqual(['renamed', 'slowMode', 'asked', 'decided', 'reopened']);
+	});
+
 	it('hides lines older than a full page of messages', () => {
 		const rows = rowsOf(...Array.from({ length: 100 }, (_, i) => NOON + i));
 		const items = timeline(rows, [event('old', NOON - 1), event('new', NOON + 200)]);

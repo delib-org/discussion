@@ -1,11 +1,11 @@
 <script lang="ts">
-	/** The bar that opens over a message: agree or disagree, and emojis. The + opens all of them. */
+	/** The menu that opens over a message: reply, react, vote, and what else I may do with it. The + opens all emojis. */
 	import { onMount } from 'svelte';
 	import EmojiPanel from '$lib/components/EmojiPanel.svelte';
 	import { QUICK_REACTIONS } from '$lib/groups/reactions';
 	import { AGREE, DISAGREE, type Vote } from '$lib/groups/votes';
 	import { t } from '$lib/i18n';
-	import Icon from './Icon.svelte';
+	import Icon, { type IconName } from './Icon.svelte';
 
 	let {
 		anchor,
@@ -14,6 +14,7 @@
 		vote = 0,
 		onvote,
 		text,
+		onreply,
 		branchHref,
 		onedit,
 		ondelete,
@@ -35,6 +36,8 @@
 		onvote?: (vote: Vote) => void;
 		/** The message's words, for Copy. */
 		text: string;
+		/** Quotes this message in the box. Missing when I may not write here. */
+		onreply?: () => void;
 		/** Opens the replies to this message. Missing when I may not reply there. */
 		branchHref?: string;
 		/** Edit this message. Given only for my own. */
@@ -70,7 +73,12 @@
 	const above = $derived(anchor.top - height - EDGE_PX);
 	const top = $derived(fit(above >= EDGE_PX ? above : anchor.bottom + EDGE_PX, height, screenHeight));
 
-	onMount(() => dialog.showModal());
+	onMount(() => {
+		// The menu itself takes the focus, so that no button looks chosen when it opens.
+		dialog.tabIndex = -1;
+		dialog.showModal();
+		dialog.focus();
+	});
 
 	async function copy() {
 		try {
@@ -84,6 +92,10 @@
 
 <svelte:window bind:innerWidth={screenWidth} bind:innerHeight={screenHeight} />
 
+{#snippet action(icon: IconName, label: string, run: () => void, danger = false)}
+	<button type="button" class:picker__delete={danger} onclick={run}><Icon name={icon} size={22} />{label}</button>
+{/snippet}
+
 <dialog
 	bind:this={dialog}
 	bind:offsetWidth={width}
@@ -92,7 +104,7 @@
 	class:picker--all={all}
 	style:left={`${left}px`}
 	style:top={`${top}px`}
-	aria-label={$t('React')}
+	aria-label={$t('More options')}
 	{onclose}
 	onpointerdown={(e) => (pressedOutside = e.target === dialog)}
 	onclick={(e) => e.target === dialog && pressedOutside && onclose()}
@@ -100,8 +112,28 @@
 	{#if all}
 		<EmojiPanel id="all-reactions" {onpick} {onclose} />
 	{:else}
+		{#if onreply || branchHref}
+			<div class="picker__replies">
+				{#if onreply}
+					<button type="button" class="picker__reply" onclick={onreply}><Icon name="reply" size={20} flipInRtl />{$t('Reply')}</button>
+				{/if}
+				{#if branchHref}
+					<a href={branchHref}><Icon name="branch" size={20} flipInRtl />{$t('Reply in branch')}</a>
+				{/if}
+			</div>
+		{/if}
+		{#if canReact}
+			<div class="picker__emojis">
+				{#each QUICK_REACTIONS as emoji (emoji)}
+					<button type="button" class="picker__emoji" aria-pressed={mine === emoji} onclick={() => onpick(emoji)}>{emoji}</button>
+				{/each}
+				<button type="button" aria-label={$t('More emojis')} title={$t('More emojis')} onclick={() => (all = true)}>
+					<Icon name="plus" size={20} />
+				</button>
+			</div>
+		{/if}
 		{#if onvote}
-			<div class="picker__votes">
+			<div class="picker__wide">
 				<button type="button" aria-pressed={vote === AGREE} onclick={() => onvote(AGREE)}>
 					<Icon name="check" size={18} />{$t('I agree')}
 				</button>
@@ -110,51 +142,15 @@
 				</button>
 			</div>
 		{/if}
-		<div class="picker__bar">
-			{#if canReact}
-			{#each QUICK_REACTIONS as emoji (emoji)}
-				<button
-					type="button"
-					class="picker__emoji"
-					aria-pressed={mine === emoji}
-					onclick={() => onpick(emoji)}>{emoji}</button
-				>
-			{/each}
-			<button type="button" class="picker__more" aria-label={$t('More emojis')} title={$t('More emojis')} onclick={() => (all = true)}>
-				<Icon name="plus" size={20} />
-			</button>
-			{/if}
-			<button type="button" class="picker__more" aria-label={$t('Copy')} title={$t('Copy')} onclick={copy}>
-				<Icon name="copy" size={20} />
-			</button>
-			{#if onedit}
-				<button type="button" class="picker__more" aria-label={$t('Edit')} title={$t('Edit')} onclick={onedit}>
-					<Icon name="edit" size={20} />
-				</button>
-			{/if}
-			{#if ondelete}
-				<button type="button" class="picker__more" aria-label={$t('Delete')} title={$t('Delete')} onclick={ondelete}>
-					<Icon name="trash" size={20} />
-				</button>
-			{/if}
-			{#if onhide}
-				<button type="button" class="picker__more" aria-label={$t('Hide')} title={$t('Hide')} onclick={onhide}>
-					<Icon name="eyeOff" size={20} />
-				</button>
-			{/if}
-			{#if onreport}
-				<button type="button" class="picker__more" aria-label={$t('Report')} title={$t('Report')} onclick={onreport}>
-					<Icon name="flag" size={20} />
-				</button>
-			{/if}
-			{#if branchHref}
-				<a class="picker__more" href={branchHref} aria-label={$t('Reply in branch')} title={$t('Reply in branch')}>
-					<Icon name="branch" size={20} flipInRtl />
-				</a>
-			{/if}
+		<div class="picker__actions">
+			{@render action('copy', $t('Copy'), copy)}
+			{#if onedit}{@render action('edit', $t('Edit'), onedit)}{/if}
+			{#if onhide}{@render action('eyeOff', $t('Hide'), onhide)}{/if}
+			{#if onreport}{@render action('flag', $t('Report'), onreport)}{/if}
+			{#if ondelete}{@render action('trash', $t('Delete'), ondelete, true)}{/if}
 		</div>
 		{#if onask}
-			<div class="picker__votes picker__ask">
+			<div class="picker__wide picker__ask">
 				<button type="button" onclick={onask}><Icon name="question" size={20} />{$t('Turn into a question')}</button>
 			</div>
 		{/if}
@@ -165,51 +161,42 @@
 	.picker {
 		position: fixed;
 		inset: auto;
+		width: min(22rem, calc(100vw - 16px));
+		max-width: none;
+		max-height: calc(100dvh - 16px);
 		margin: 0;
-		padding: 0;
+		padding: 12px;
 		border: none;
-		border-radius: 28px;
+		border-radius: 24px;
 		background: var(--chat-bar);
 		color: var(--text-body);
 		box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
-		overflow: hidden;
+		overflow: hidden auto;
+		outline: none;
 
 		&::backdrop {
 			background: transparent;
 		}
-	}
-	.picker--all {
-		width: min(24rem, calc(100vw - 16px));
-		border-radius: 16px;
-	}
-	.picker__votes {
-		display: flex;
-		gap: 6px;
-		padding: 8px 10px 2px;
-
-		button {
-			flex: 1;
-			display: inline-flex;
+		button,
+		a {
+			display: flex;
 			align-items: center;
 			justify-content: center;
 			gap: 6px;
+			min-width: 0;
 			min-height: 44px;
-			padding: 0 12px;
-			border: 1px solid color-mix(in srgb, var(--text-body) 18%, transparent);
-			border-radius: var(--radius-pill);
+			padding: 4px 8px;
+			border: none;
 			background: none;
 			color: var(--text-body);
 			font: inherit;
-			font-size: 0.9rem;
+			font-size: 0.95rem;
+			line-height: 1.15;
 			cursor: pointer;
 
 			&:hover {
+				text-decoration: none;
 				background: color-mix(in srgb, var(--text-body) 8%, transparent);
-			}
-			&[aria-pressed='true'] {
-				border-color: var(--chat-unread);
-				color: var(--chat-unread);
-				font-weight: 600;
 			}
 			&:focus-visible {
 				outline: 2px solid var(--chat-unread);
@@ -217,49 +204,101 @@
 			}
 		}
 	}
-	.picker__ask {
-		padding: 2px 10px 10px;
+	.picker--all {
+		width: min(24rem, calc(100vw - 16px));
+		padding: 0;
+		border-radius: 16px;
+	}
+	.picker__replies,
+	.picker__wide,
+	.picker__actions {
+		display: flex;
+		gap: 6px;
+
+		> :global(*) {
+			flex: 1 1 0;
+		}
+	}
+	.picker .picker__replies {
+		button,
+		a {
+			min-height: 48px;
+			border-radius: 14px;
+			background: color-mix(in srgb, var(--chat-unread) 16%, transparent);
+			font-weight: 600;
+
+			&:hover {
+				background: color-mix(in srgb, var(--chat-unread) 26%, transparent);
+			}
+		}
+		.picker__reply {
+			background: var(--chat-unread);
+			color: var(--text-inverse);
+
+			&:hover {
+				background: color-mix(in srgb, var(--chat-unread) 88%, var(--text-body));
+			}
+			&:focus-visible {
+				outline-color: var(--text-body);
+			}
+		}
+	}
+	.picker .picker__emojis {
+		display: flex;
+		margin-block: 8px;
+
+		button {
+			flex: 1 1 0;
+			padding: 0;
+			border-radius: 22px;
+			color: var(--text-muted);
+		}
+		.picker__emoji {
+			font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
+			font-size: 1.6rem;
+			line-height: 1;
+
+			&[aria-pressed='true'] {
+				background: color-mix(in srgb, var(--text-body) 14%, transparent);
+			}
+		}
+	}
+	.picker .picker__wide button {
+		border: 1px solid color-mix(in srgb, var(--text-body) 18%, transparent);
+		border-radius: var(--radius-pill);
+
+		&[aria-pressed='true'] {
+			border-color: var(--chat-unread);
+			color: var(--chat-unread);
+			font-weight: 600;
+		}
+	}
+	.picker__actions {
+		margin-top: 8px;
+		padding-top: 6px;
+
+		// Nothing to part from when Copy and Delete are all that is left to me.
+		&:not(:first-child) {
+			border-top: 1px solid color-mix(in srgb, var(--text-body) 12%, transparent);
+		}
+	}
+	.picker .picker__actions button {
+		flex-direction: column;
+		gap: 4px;
+		min-height: 56px;
+		border-radius: 12px;
+		font-size: 0.85rem;
+	}
+	.picker .picker__actions .picker__delete {
+		color: var(--critique);
+	}
+	.picker .picker__ask {
+		margin-top: 6px;
 
 		button {
 			border-color: var(--question-border);
 			color: var(--question);
 			font-weight: 600;
-		}
-	}
-	.picker__bar {
-		display: flex;
-		align-items: center;
-		padding: 4px 6px;
-
-		button,
-		a {
-			display: grid;
-			place-items: center;
-			// Nine of them must fit the narrowest phones.
-			width: min(44px, (100vw - 28px) / 9);
-			height: 44px;
-			padding: 0;
-			border: none;
-			border-radius: 50%;
-			background: none;
-			color: var(--text-muted);
-			cursor: pointer;
-
-			&:hover {
-				background: color-mix(in srgb, var(--text-body) 14%, transparent);
-			}
-			&:focus-visible {
-				outline: 2px solid var(--chat-unread);
-				outline-offset: -2px;
-			}
-		}
-		.picker__emoji {
-			&[aria-pressed='true'] {
-				background: color-mix(in srgb, var(--text-body) 14%, transparent);
-			}
-			font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
-			font-size: 1.6rem;
-			line-height: 1;
 		}
 	}
 </style>

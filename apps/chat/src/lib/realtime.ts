@@ -26,10 +26,16 @@ export function subscribeToConversation(
 
 	(async () => {
 		try {
-			const db =
-				visibility === Visibility.private
-					? (await firestoreAuthed()).db
-					: await firestoreAnon();
+			let db;
+			if (visibility === Visibility.private) {
+				const authed = await firestoreAuthed();
+				// Wait for the persisted sign-in; a listener opened before it is refused by the rules.
+				await authed.auth.authStateReady();
+				db = authed.db;
+			} else {
+				db = await firestoreAnon();
+			}
+			if (cancelled) return;
 
 			const { collection, query, where, onSnapshot } = await import('firebase/firestore');
 			const q = query(
@@ -46,7 +52,7 @@ export function subscribeToConversation(
 					else byId.set(data.statementId, data);
 				}
 				onUpdate([...byId.values()]);
-			});
+			}, (e) => console.error('[chat] question listener failed:', e.message));
 
 			if (cancelled) stop();
 			else unsub = stop;

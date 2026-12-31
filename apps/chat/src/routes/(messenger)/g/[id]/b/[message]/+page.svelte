@@ -253,7 +253,7 @@
 <ModerateMessage bind:message={moderating} {groupId} />
 <ReportDialog bind:target={reporting} />
 
-<ReactionLayer {reactions} {votes} messages={[root, ...replies]} uid={data.uid} {names} canReact={data.canReact} onEdit={canPost ? own.startEdit : undefined} onDelete={data.canPost || data.suspended ? own.askDelete : undefined} onHide={(message) => (moderating = message)} mayHide={mayModerate} onReport={askReport} {mayReport} />
+<ReactionLayer {reactions} {votes} messages={[root, ...replies]} uid={data.uid} {names} canReact={data.canReact} onReply={canPost ? startReply : undefined} mayReply={(message) => message.statementId !== rootId} onEdit={canPost ? own.startEdit : undefined} onDelete={data.canPost || data.suspended ? own.askDelete : undefined} onHide={(message) => (moderating = message)} mayHide={mayModerate} onReport={askReport} {mayReport} />
 
 <footer class="thread__footer">
 	<SuspendedNote suspended={data.suspended} placeIds={[groupId, data.group.parentId]} />

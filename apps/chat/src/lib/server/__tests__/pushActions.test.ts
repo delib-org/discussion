@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Written = { collection: string; id: string; data: Record<string, unknown> };
 
-const { written, updated, tokens, deleted } = vi.hoisted(() => ({
+const { written, updated, tokens, deleted, roles } = vi.hoisted(() => ({
+	roles: {} as Record<string, string>,
 	written: [] as Written[],
 	updated: [] as unknown[],
 	tokens: {} as Record<string, { userId: string }>,
@@ -18,8 +19,14 @@ vi.mock('firebase-admin/firestore', () => ({
 
 vi.mock('../firebaseAdmin', () => ({
 	adminDb: {
+		runTransaction: async (run: (tx: unknown) => Promise<void>) =>
+			run({
+				get: async (ref: { id: string }) => ({ data: () => (roles[ref.id] ? { role: roles[ref.id] } : undefined) }),
+				set: (ref: { set: (data: unknown) => void }, data: unknown) => ref.set(data),
+			}),
 		collection: (collection: string) => ({
 			doc: (id: string) => ({
+				id,
 				set: async (data: Record<string, unknown>) => {
 					written.push({ collection, id, data });
 				},
@@ -41,19 +48,22 @@ vi.mock('../firebaseAdmin', () => ({
 	},
 }));
 
-vi.mock('../conversation', () => ({
-	getStatement: vi.fn(async (statementId: string) => ({
-		statementId,
-		statement: 'A question',
-		statementType: 'question',
-		creatorId: 'owner',
-		creator: { uid: 'owner', displayName: 'Owner' },
-		parentId: 'top',
-		lastUpdate: 1,
-		createdAt: 1,
-	})),
-	// Ids starting with "group-" stand for a community, group or group message.
-	isInGroupTree: vi.fn(async (statement: { statementId: string }) => statement.statementId.startsWith('group-')),
+vi.mock('../questionAccess', () => ({
+	// Ids starting with "closed-" stand for what this person may not read, or a group.
+	readableStatement: vi.fn(async (statementId: string) => {
+		if (statementId.startsWith('closed-')) throw new Error('refused');
+
+		return {
+			statementId,
+			statement: 'A question',
+			statementType: 'question',
+			creatorId: 'owner',
+			creator: { uid: 'owner', displayName: 'Owner' },
+			parentId: 'top',
+			lastUpdate: 1,
+			createdAt: 1,
+		};
+	}),
 }));
 
 import {
@@ -125,8 +135,8 @@ describe('pushActions: a token is delivered from pushNotifications only', () => 
 	});
 
 	it('refuses to follow a group: following would make the person a member without approval', async () => {
-		await expect(followQuestion(USER as never, 'group-1', 'device-1')).rejects.toThrow();
-		await expect(setQuestionFrequency(USER as never, 'group-1', 'daily')).rejects.toThrow();
+		await expect(followQuestion(USER as never, 'closed-1', 'device-1')).rejects.toThrow();
+		await expect(setQuestionFrequency(USER as never, 'closed-1', 'daily')).rejects.toThrow();
 		expect(writesTo(SUBS)).toHaveLength(0);
 	});
 });
@@ -148,5 +158,40 @@ describe('unregisterToken (signing out)', () => {
 		await unregisterToken(USER, 'their-phone');
 		await unregisterToken(USER, 'unknown-phone');
 		expect(deleted).toEqual([]);
+	});
+});
+
+describe('pushActions: following never changes a role', () => {
+	const follows = [
+		['followQuestion', () => followQuestion(USER as never, 's1', 'device-1')],
+		['setQuestionFrequency', () => setQuestionFrequency(USER as never, 's1', 'daily')],
+	] as const;
+
+	beforeEach(() => {
+		written.length = 0;
+		for (const id of Object.keys(roles)) delete roles[id];
+	});
+
+	it.each(follows)('%s makes someone new a member', async (_name, follow) => {
+		await follow();
+		expect(writesTo(SUBS)[0].data.role).toBe('member');
+	});
+
+	it.each(follows)('%s brings back someone who had unsubscribed', async (_name, follow) => {
+		roles['u1--s1'] = 'unsubscribed';
+		await follow();
+		expect(writesTo(SUBS)[0].data.role).toBe('member');
+	});
+
+	it.each(follows)('%s keeps an admin an admin', async (_name, follow) => {
+		roles['u1--s1'] = 'admin';
+		await follow();
+		expect(writesTo(SUBS)[0].data.role).toBe('admin');
+	});
+
+	it.each(follows)('%s does not undo a ban', async (_name, follow) => {
+		roles['u1--s1'] = 'banned';
+		await expect(follow()).rejects.toMatchObject({ status: 403 });
+		expect(writesTo(SUBS)).toHaveLength(0);
 	});
 });

@@ -60,16 +60,31 @@ export function addEvent(events: GroupEvent[], event: GroupEvent): GroupEvent[] 
 	return [...events, event].slice(-MAX_EVENTS);
 }
 
+const KNOWN_KINDS: Record<GroupEvent['kind'], true> = {
+	renamed: true,
+	slowMode: true,
+	asked: true,
+	decided: true,
+	reopened: true,
+};
+
+/** A page that stayed open runs old code, and may get lines of a kind that is newer than it. */
+const isKnown = ({ kind }: GroupEvent): boolean => Object.hasOwn(KNOWN_KINDS, kind);
+
 export type TimelineItem =
 	| { kind: 'message'; id: string; at: number; newDay: boolean; row: ConversationRow }
 	| { kind: 'event'; id: string; at: number; newDay: boolean; event: GroupEvent };
 
-/** Messages and grey lines in one list, oldest first, with the date chips in the right places. */
+/**
+ * Messages and grey lines in one list, oldest first, with the date chips in the right places.
+ * Lines this version cannot word are left out here and not in `eventsOf`, which is also what
+ * the server writes back.
+ */
 export function timeline(rows: ConversationRow[], events: GroupEvent[]): TimelineItem[] {
 	// With a full page of messages there are older ones that are not loaded:
 	// a line from that time would stand in the wrong place.
 	const since = rows.length >= MESSAGE_PAGE ? rows[0].message.createdAt : 0;
-	const waiting = events.filter((e) => e.at >= since).sort((a, b) => a.at - b.at);
+	const waiting = events.filter((e) => isKnown(e) && e.at >= since).sort((a, b) => a.at - b.at);
 	const items: TimelineItem[] = [];
 	const isNewDay = (at: number) => items.length === 0 || !sameDay(items[items.length - 1].at, at);
 	const pushEvent = (event: GroupEvent) =>
