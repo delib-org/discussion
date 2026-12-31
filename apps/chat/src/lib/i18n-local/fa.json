@@ -370,5 +370,6 @@
   "Adding the picture…": "در حال افزودن تصویر…",
   "The picture could not be added. Try again.": "تصویر افزوده نشد. دوباره تلاش کنید.",
   "This picture is too large": "این تصویر خیلی بزرگ است",
-  "At most {{count}} pictures in one message": "حداکثر {{count}} تصویر در هر پیام"
+  "At most {{count}} pictures in one message": "حداکثر {{count}} تصویر در هر پیام",
+  "Pictures are left out of the question.": "تصویرها در پرسش نمی‌آیند."
 }

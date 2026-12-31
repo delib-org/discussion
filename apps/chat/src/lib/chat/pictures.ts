@@ -27,6 +27,14 @@ export function isPicture(address: string): boolean {
 	return PICTURE.test(address);
 }
 
+/** Where the file of a picture is, when it is one of this group. */
+export function picturePathOf(address: string, groupId: string): string | null {
+	if (!isPicture(address)) return null;
+	const path = decodeURIComponent(new URL(address).pathname.split('/o/')[1]);
+
+	return path.startsWith(picturePath(groupId, '')) ? path : null;
+}
+
 export interface SplitMessage {
 	/** What was written, exactly as typed. */
 	words: string;

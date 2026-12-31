@@ -14,10 +14,12 @@ import { MAX_MESSAGE_LENGTH } from "./groupWrites";
 import { checkMentions, mentionAudience, tellMentioned } from "./mentions";
 import { canPost, isGroup, isMessage } from "$lib/groups/model";
 import type { Mention } from "$lib/groups/mentions";
+import { splitPictures } from "$lib/chat/pictures";
 import { isHidden } from "$lib/groups/hidden";
 import {
   descriptionOf,
   fullText,
+  linesFrom,
   splitMessage,
 } from "$lib/groups/messageText";
 import {
@@ -26,6 +28,7 @@ import {
   writeParagraphs,
   type StoredParagraph,
 } from "./messageBody";
+import { deletePictures } from "./messagePictures";
 import { refuseSuspended } from "./suspensions";
 import type { SessionUser } from "./writeActions";
 
@@ -210,7 +213,8 @@ const CHUNK = 400;
 /**
  * Deletes one of my messages, keeping its place. The text is removed from the
  * stored document (not only hidden), and from the copies of it that other
- * documents keep: quotes in replies, the group's preview, in-app notices.
+ * documents keep: quotes in replies, the group's preview, in-app notices. The
+ * files of its pictures go too.
  * A push that was already sent cannot be taken back.
  */
 export async function deleteMessage(
@@ -222,6 +226,7 @@ export async function deleteMessage(
   if (message.deletedAt) throw error(409, "This message was already deleted");
 
   const now = Date.now();
+  let pictures: string[] = [];
   // Without its entry the chat list falls back to the group's description.
   const paragraphIds = await changeInTransaction(
     groupId,
@@ -237,12 +242,15 @@ export async function deleteMessage(
       replyTo: FieldValue.delete(),
     }),
     () => null,
-    (tx, _, stored) => {
+    (tx, fresh, stored) => {
+      const whole = linesFrom(stored.map(({ data }) => data))(fresh);
+      pictures = splitPictures(fullText(whole)).pictures;
       for (const { ref } of stored) tx.delete(ref);
     },
   );
 
   await setCopies(messageId, "", paragraphIds);
+  await deletePictures(user.uid, groupId, pictures);
 }
 
 /** As long as a quote may be (`sendGroupMessage`). */

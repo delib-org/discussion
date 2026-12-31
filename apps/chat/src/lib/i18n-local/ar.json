@@ -370,5 +370,6 @@
   "Adding the picture…": "جارٍ إضافة الصورة…",
   "The picture could not be added. Try again.": "تعذّرت إضافة الصورة. حاول مرة أخرى.",
   "This picture is too large": "هذه الصورة كبيرة جدًا",
-  "At most {{count}} pictures in one message": "{{count}} صور كحد أقصى في الرسالة الواحدة"
+  "At most {{count}} pictures in one message": "{{count}} صور كحد أقصى في الرسالة الواحدة",
+  "Pictures are left out of the question.": "لا تُضاف الصور إلى السؤال."
 }

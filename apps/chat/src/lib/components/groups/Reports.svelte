@@ -10,6 +10,7 @@
 	import type { SuspendedMember } from '$lib/groups/suspensions';
 	import { lang, t, tp } from '$lib/i18n';
 	import { notifications } from '$lib/stores/notifications';
+	import MessageQuote from '$lib/components/messenger/MessageQuote.svelte';
 	import ModerateMessage from '$lib/components/messenger/ModerateMessage.svelte';
 
 	let {
@@ -71,7 +72,7 @@
 				{#if item.gone}
 					<p class="reports__note">{$t(item.gone)}</p>
 				{:else if item.text}
-					<blockquote>{item.text}</blockquote>
+					<MessageQuote text={item.text} />
 				{/if}
 				{#if item.editedSince}<p class="reports__note">{$t('The message was edited after it was reported.')}</p>{/if}
 				<p class="reports__note">
@@ -154,17 +155,6 @@
 		}
 		p {
 			margin: 0;
-		}
-		blockquote {
-			max-height: 30vh;
-			margin: 0;
-			padding: var(--space-sm);
-			overflow-y: auto;
-			border-radius: 8px;
-			background: color-mix(in srgb, var(--text-body) 6%, transparent);
-			white-space: pre-wrap;
-			unicode-bidi: plaintext;
-			overflow-wrap: anywhere;
 		}
 		form {
 			display: flex;

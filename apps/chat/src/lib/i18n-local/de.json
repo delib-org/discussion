@@ -370,5 +370,6 @@
   "Adding the picture…": "Bild wird hinzugefügt…",
   "The picture could not be added. Try again.": "Das Bild konnte nicht hinzugefügt werden. Versuche es noch einmal.",
   "This picture is too large": "Dieses Bild ist zu groß",
-  "At most {{count}} pictures in one message": "Höchstens {{count}} Bilder pro Nachricht"
+  "At most {{count}} pictures in one message": "Höchstens {{count}} Bilder pro Nachricht",
+  "Pictures are left out of the question.": "Bilder werden nicht in die Frage übernommen."
 }

@@ -54,6 +54,9 @@ vi.mock('../groupWrites', () => ({ MAX_MESSAGE_LENGTH: 4000 }));
 const { refuseSuspended } = vi.hoisted(() => ({ refuseSuspended: vi.fn() }));
 vi.mock('../suspensions', () => ({ refuseSuspended }));
 
+const { deletePictures } = vi.hoisted(() => ({ deletePictures: vi.fn(async () => {}) }));
+vi.mock('../messagePictures', () => ({ deletePictures }));
+
 import { deleteMessage, editMessage } from '../messageEdit';
 
 const ME = { uid: 'me' } as never;
@@ -193,6 +196,14 @@ describe('deleteMessage', () => {
 		expect(updates[0].id).toBe('statements/m1');
 		expect(updates[0].data).toMatchObject({ statement: '' });
 		expect(typeof updates[0].data.deletedAt).toBe('number');
+	});
+
+	it('deletes the files of its pictures, also when the description is cut short', async () => {
+		const address = 'https://firebasestorage.googleapis.com/v0/b/b.appspot.com/o/statements%2Fg1%2Fchat%2Fa.webp?alt=media&token=t';
+		docs.set('m1', message({ description: 'cut sh...' }));
+		paragraphs.push({ statementId: 'p0', statement: address, order: 0 });
+		await deleteMessage(ME, 'g1', 'm1');
+		expect(deletePictures).toHaveBeenLastCalledWith('me', 'g1', [address]);
 	});
 
 	it('removes the later lines, and their notices', async () => {

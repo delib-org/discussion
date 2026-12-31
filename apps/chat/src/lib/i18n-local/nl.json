@@ -370,5 +370,6 @@
   "Adding the picture…": "Afbeelding wordt toegevoegd…",
   "The picture could not be added. Try again.": "De afbeelding kon niet worden toegevoegd. Probeer het opnieuw.",
   "This picture is too large": "Deze afbeelding is te groot",
-  "At most {{count}} pictures in one message": "Maximaal {{count}} afbeeldingen per bericht"
+  "At most {{count}} pictures in one message": "Maximaal {{count}} afbeeldingen per bericht",
+  "Pictures are left out of the question.": "Afbeeldingen komen niet in de vraag."
 }

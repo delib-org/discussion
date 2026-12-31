@@ -1,6 +1,6 @@
 /** From the clipboard to Storage. Browser only. */
 import { getRandomUID } from '@freedi/shared-types';
-import { storageAuthed } from '$lib/firebaseClient';
+import { currentUser, storageAuthed } from '$lib/firebaseClient';
 import { picturePath } from './pictures';
 
 /** The longer side, in pixels. Enough to read a screenshot, small enough for a phone. */
@@ -57,10 +57,12 @@ async function prepare(file: File): Promise<Blob> {
 export async function uploadPicture(groupId: string, file: File): Promise<string> {
 	const blob = await prepare(file);
 	if (blob.size > MAX_BYTES) throw new PictureTooLarge();
-	const storage = await storageAuthed();
+	const [storage, me] = await Promise.all([storageAuthed(), currentUser()]);
+	if (!me) throw new Error('Not signed in');
 	const { getDownloadURL, ref, uploadBytes } = await import('firebase/storage');
 	const place = ref(storage, picturePath(groupId, `${getRandomUID()}.${ENDING[blob.type]}`));
-	await uploadBytes(place, blob, { contentType: blob.type });
+	// Whose it is: the server deletes it only with a message of the same person.
+	await uploadBytes(place, blob, { contentType: blob.type, customMetadata: { uploadedBy: me.uid } });
 
 	return getDownloadURL(place);
 }

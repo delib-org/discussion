@@ -8,6 +8,7 @@
 	import { HIDE_REASONS, isHidden } from '$lib/groups/hidden';
 	import { t, tp } from '$lib/i18n';
 	import type { HiddenView } from '$lib/server/messageHide';
+	import MessageQuote from './MessageQuote.svelte';
 
 	let {
 		message = $bindable(null),
@@ -74,7 +75,7 @@
 			{#if restoring}
 				<h2 id="moderate-title">{$t('Bring this message back?')}</h2>
 				{#if view}
-					<blockquote>{view.text}</blockquote>
+					<MessageQuote text={view.text} />
 					<p class="dialog__note">{$tp('Hidden by {{name}}', { name: view.byName })} · {$t(HIDE_REASONS[view.reason])}</p>
 				{/if}
 			{:else}
@@ -113,7 +114,7 @@
 	}
 	legend,
 	.dialog__note {
-		margin: 0 0 var(--space-sm);
+		margin: var(--space-sm) 0;
 		padding: 0;
 		font-size: 0.85rem;
 		color: var(--text-muted);
@@ -124,16 +125,5 @@
 		gap: var(--space-sm);
 		min-height: 40px;
 		cursor: pointer;
-	}
-	blockquote {
-		max-height: 40vh;
-		margin: 0 0 var(--space-sm);
-		padding: var(--space-sm);
-		overflow-y: auto;
-		border-radius: 8px;
-		background: color-mix(in srgb, var(--text-body) 6%, transparent);
-		white-space: pre-wrap;
-		unicode-bidi: plaintext;
-		overflow-wrap: anywhere;
 	}
 </style>

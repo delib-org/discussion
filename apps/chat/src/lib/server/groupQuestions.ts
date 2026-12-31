@@ -7,6 +7,7 @@ import { error } from '@sveltejs/kit';
 import { Collections, SourceApp, StatementType, createStatementObject, getRandomUID } from '@freedi/shared-types';
 import type { Evaluation, Role, Statement } from '@freedi/shared-types';
 import { FieldValue, type Transaction } from 'firebase-admin/firestore';
+import { splitPictures } from '$lib/chat/pictures';
 import { addEvent, eventsOf, type GroupEvent } from '$lib/groups/events';
 import { branchParents, canPost, canReact, isGroup, isGroupQuestion, isMessage } from '$lib/groups/model';
 import {
@@ -140,7 +141,8 @@ export async function turnIntoQuestion(user: SessionUser, groupId: string, messa
 		if (!group) throw error(404, 'Group not found');
 		const paragraphs = await readParagraphs(tx, messageId);
 
-		const before = cleanText(fullText(linesFrom(paragraphs.map((p) => p.data))(message)));
+		// A question is words: the pictures of the message are left out.
+		const before = cleanText(splitPictures(fullText(linesFrom(paragraphs.map((p) => p.data))(message))).words);
 		const text = checkedText(message.creatorId === user.uid && value !== undefined ? value : before, MAX_QUESTION_LENGTH);
 		const now = Date.now();
 		const byName = user.displayName ?? 'Anonymous';
