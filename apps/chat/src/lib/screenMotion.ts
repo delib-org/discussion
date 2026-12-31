@@ -11,6 +11,11 @@ const DEPTHS: [RegExp, number][] = [
 	[/^\/settings\/./, 2],
 ];
 
+/** Nobody waits for these, so a move that was cut short must not count as an error. */
+export function ignoreInterruption(transition: Pick<ViewTransition, 'ready' | 'finished' | 'updateCallbackDone'>): void {
+	for (const step of [transition.ready, transition.updateCallbackDone, transition.finished]) step.catch(() => {});
+}
+
 const depthOf = (path: string): number => DEPTHS.find(([pattern]) => pattern.test(path))?.[1] ?? 1;
 
 /** `delta` is how far the browser's own back or forward button went. */
