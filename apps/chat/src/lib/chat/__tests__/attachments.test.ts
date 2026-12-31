@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_ATTACHMENTS, attachmentOf, attachmentsIn, linkLine } from '../attachments';
+import { MAX_ATTACHMENTS, attachmentOf, attachmentsIn } from '../attachments';
 
 describe('attachments', () => {
 	describe('attachmentOf', () => {
@@ -84,16 +84,6 @@ describe('attachments', () => {
 
 		it('finds nothing in a message without links', () => {
 			expect(attachmentsIn('hello there')).toEqual([]);
-		});
-	});
-
-	describe('linkLine', () => {
-		it('puts what it is first, then the address on its own line', () => {
-			expect(linkLine('https://x.com/a.pdf', '  Meeting   notes ')).toBe('Meeting notes\nhttps://x.com/a.pdf');
-		});
-
-		it('is just the address when nothing is said about it', () => {
-			expect(linkLine('https://x.com/a.pdf', '   ')).toBe('https://x.com/a.pdf');
 		});
 	});
 });

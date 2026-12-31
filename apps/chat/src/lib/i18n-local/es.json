@@ -178,11 +178,7 @@
   "Scan with a phone to open this page there.": "Escanea con un teléfono para abrir esta página en él.",
   "QR code of this page": "Código QR de esta página",
   "Download": "Descargar",
-  "Add a link": "Añadir un enlace",
   "Link": "Enlace",
-  "Paste a link to a file, picture or page": "Pega un enlace a un archivo, una imagen o una página",
-  "What is it? (optional)": "¿Qué es? (opcional)",
-  "This is not a web address. It should start with https://": "Esto no es una dirección web. Debe empezar con https://",
   "Add": "Añadir",
   "Open picture": "Abrir la imagen",
   "A new version of the app is available.": "Hay una nueva versión de la aplicación.",
@@ -373,5 +369,6 @@
   "At most {{count}} pictures in one message": "Como máximo {{count}} imágenes por mensaje",
   "Pictures are left out of the question.": "Las imágenes no se incluyen en la pregunta.",
   "Drop the picture to add it": "Suelta la imagen para añadirla",
-  "Only pictures can be added this way": "Así solo se pueden añadir imágenes"
+  "Only pictures can be added this way": "Así solo se pueden añadir imágenes",
+  "Add a picture": "Añadir una imagen"
 }

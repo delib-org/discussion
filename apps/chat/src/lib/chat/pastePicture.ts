@@ -1,4 +1,4 @@
-/** From the clipboard, or a dropped file, to Storage. Browser only. */
+/** From the clipboard, or a dropped or chosen file, to Storage. Browser only. */
 import { getRandomUID } from '@freedi/shared-types';
 import { currentUser, storageAuthed } from '$lib/firebaseClient';
 import { picturePath } from './pictures';

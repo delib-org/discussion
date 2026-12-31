@@ -104,10 +104,3 @@ export function attachmentsIn(text: string): Attachment[] {
 
 	return [...found, ...pasted];
 }
-
-/** The text the 📎 window puts in the message: what it is, then the address on a line of its own. */
-export function linkLine(address: string, title: string): string {
-	const what = title.replace(/\s+/g, ' ').trim();
-
-	return what ? `${what}\n${address}` : address;
-}

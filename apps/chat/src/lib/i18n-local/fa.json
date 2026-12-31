@@ -178,11 +178,7 @@
   "Scan with a phone to open this page there.": "با تلفن اسکن کنید تا این صفحه در آن باز شود.",
   "QR code of this page": "کد QR این صفحه",
   "Download": "بارگیری",
-  "Add a link": "افزودن پیوند",
   "Link": "پیوند",
-  "Paste a link to a file, picture or page": "پیوند یک فایل، تصویر یا صفحه را بچسبانید",
-  "What is it? (optional)": "این چیست؟ (اختیاری)",
-  "This is not a web address. It should start with https://": "این نشانی وب نیست. باید با ⁦https://⁩ شروع شود",
   "Add": "افزودن",
   "Open picture": "باز کردن تصویر",
   "A new version of the app is available.": "نسخهٔ جدیدی از برنامه در دسترس است.",
@@ -373,5 +369,6 @@
   "At most {{count}} pictures in one message": "حداکثر {{count}} تصویر در هر پیام",
   "Pictures are left out of the question.": "تصویرها در پرسش نمی‌آیند.",
   "Drop the picture to add it": "تصویر را رها کنید تا افزوده شود",
-  "Only pictures can be added this way": "به این روش فقط می‌توان تصویر افزود"
+  "Only pictures can be added this way": "به این روش فقط می‌توان تصویر افزود",
+  "Add a picture": "افزودن تصویر"
 }
