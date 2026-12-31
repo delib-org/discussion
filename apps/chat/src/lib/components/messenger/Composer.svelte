@@ -120,6 +120,34 @@
 		draft.add(files);
 	}
 
+	/** A file is being dragged over the page. */
+	let dropping = $state(false);
+	let dropTimer: ReturnType<typeof setTimeout> | undefined;
+	/** The drag began on this page, such as a picture of the conversation: not a file to add. */
+	let ownDrag = false;
+
+	const bringsFiles = (e: DragEvent) => !ownDrag && (e.dataTransfer?.types.includes('Files') ?? false);
+
+	function onDragOver(e: DragEvent) {
+		if (!bringsFiles(e)) return;
+		// Without this the browser opens the file instead of the chat.
+		e.preventDefault();
+		if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+		dropping = true;
+		// Not every browser says when a drag leaves the window, but this event stops coming.
+		clearTimeout(dropTimer);
+		dropTimer = setTimeout(() => (dropping = false), 700);
+	}
+
+	function onDrop(e: DragEvent) {
+		if (!bringsFiles(e)) return;
+		e.preventDefault();
+		clearTimeout(dropTimer);
+		dropping = false;
+		draft.drop([...(e.dataTransfer?.files ?? [])]);
+		inputEl?.focus();
+	}
+
 	function removePicture(address: string) {
 		onTyped(joinPictures(words, pictures.filter((p) => p !== address)));
 		draft.problem = null;
@@ -238,7 +266,13 @@
 	}
 </script>
 
-<svelte:window onresize={() => inputEl && fitHeight(inputEl)} />
+<svelte:window
+	onresize={() => inputEl && fitHeight(inputEl)}
+	ondragstart={() => (ownDrag = true)}
+	ondragend={() => (ownDrag = false)}
+	ondragover={onDragOver}
+	ondrop={onDrop}
+/>
 
 {#if emojiOpen}
 	<div class="composer__emoji">
@@ -266,7 +300,8 @@
 	</ul>
 {/if}
 <div class="composer">
-	<div class="composer__field">
+	<div class="composer__field" class:composer__field--dropping={dropping}>
+		{#if dropping}<p class="composer__drop">{$t('Drop the picture to add it')}</p>{/if}
 		{#if editing}
 			<div class="composer__reply composer__edit">
 				<span class="composer__reply-body">
@@ -394,6 +429,10 @@
 		box-shadow: var(--bubble-shadow);
 		overflow: hidden;
 
+		&--dropping {
+			outline: 2px dashed var(--chat-unread);
+			outline-offset: -2px;
+		}
 		textarea {
 			display: block;
 			flex: 1;
@@ -410,6 +449,13 @@
 			max-height: 8.5rem;
 			field-sizing: content;
 		}
+	}
+	.composer__drop {
+		margin: 0;
+		padding: 12px 16px 0;
+		font-weight: 600;
+		text-align: center;
+		color: var(--chat-unread);
 	}
 	.composer__row {
 		display: flex;

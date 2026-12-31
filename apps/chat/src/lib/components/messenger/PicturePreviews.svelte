@@ -40,6 +40,7 @@
 	<p class="problem" role="alert">
 		{#if draft.problem === 'too-many'}{$tp('At most {{count}} pictures in one message', { count: MAX_PICTURES })}
 		{:else if draft.problem === 'too-large'}{$t('This picture is too large')}
+		{:else if draft.problem === 'not-a-picture'}{$t('Only pictures can be added this way')}
 		{:else}{$t('The picture could not be added. Try again.')}{/if}
 	</p>
 {/if}
