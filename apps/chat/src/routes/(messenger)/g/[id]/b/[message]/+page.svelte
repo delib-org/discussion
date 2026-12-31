@@ -3,7 +3,7 @@
 	import { tick } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
-	import type { Statement } from '@freedi/shared-types';
+	import { Role, type Statement } from '@freedi/shared-types';
 	import type { ActionData, PageData } from './$types';
 	import { lang, t, tp } from '$lib/i18n';
 	import { updateScreen } from '$lib/screens';
@@ -12,13 +12,18 @@
 	import { goneText, mayHide } from '$lib/groups/hidden';
 	import ModerateMessage from '$lib/components/messenger/ModerateMessage.svelte';
 	import ReportDialog from '$lib/components/messenger/ReportDialog.svelte';
+	import SuspendedNote from '$lib/components/messenger/SuspendedNote.svelte';
+	import { slowModeOf, waitsInSlowMode, type WithSlowMode } from '$lib/groups/slowMode';
+	import { SlowModeWait } from '$lib/groups/slowModeWait.svelte';
+	import SlowModeNote from '$lib/components/messenger/SlowModeNote.svelte';
 	import type { ReportTarget } from '$lib/groups/reports';
 	import { MessageReactions } from '$lib/groups/messageReactions.svelte';
 	import { MessageVotes } from '$lib/groups/messageVotes.svelte';
 	import VoteCount from '$lib/components/messenger/VoteCount.svelte';
 	import { parseMentions } from '$lib/groups/mentions';
-	import { pendingMessage } from '$lib/groups/pending';
+	import { pendingMessage, putBack } from '$lib/groups/pending';
 	import { linesFrom } from '$lib/groups/messageText';
+	import { isGroupQuestion, questionPath } from '$lib/groups/model';
 	import { subscribeToGroupMessages } from '$lib/groups/realtimeGroup';
 	import { watchGroups } from '$lib/groups/watchGroups';
 	import AppBar from '$lib/components/messenger/AppBar.svelte';
@@ -35,6 +40,8 @@
 
 	let live = $state<Statement[] | null>(null);
 	let liveRoot = $state<Statement | null>(null);
+	/** The group's own document, for its slow mode. */
+	let liveGroup = $state<Statement | null>(null);
 	/** Puts the later lines in the message on top, which arrives without them. */
 	let withLines = $state.raw(linesFrom([]));
 	let pending = $state<Statement[]>([]);
@@ -52,8 +59,17 @@
 	const groupId = $derived(data.group.statementId);
 	const rootId = $derived(data.root.statementId);
 	const accessScope = $derived(data.group.accessScope);
+	const slowSeconds = $derived(slowModeOf(liveGroup?.statementId === groupId ? liveGroup : data.group));
+	const slowExempt = $derived(!waitsInSlowMode(data.role, data.communityRole));
+	const myWait = $derived(slowExempt ? 0 : slowSeconds);
+	const slow = new SlowModeWait(() => myWait);
+	$effect.pre(() => slow.open(rootId, data.fromMemory ? undefined : data.lastMessage));
+
 	const root = $derived(liveRoot ? withLines(liveRoot) : data.root);
 	const rootGone = $derived(goneText(root));
+	/** The message became a question: what was written here stays, and new ideas are solutions there. */
+	const closed = $derived(isGroupQuestion(root));
+	const canPost = $derived(data.canPost && !closed);
 	const replies = $derived.by(() => {
 		const confirmed = live ?? data.replies;
 		const known = new Set(confirmed.map((m) => m.statementId));
@@ -67,13 +83,19 @@
 	/** The message an admin was asked to hide or to bring back. */
 	let moderating = $state<Statement | null>(null);
 	const roleOf = $derived(new Map(data.members.map((m) => [m.uid, m.role])));
+	const communityAdmins = $derived(new Set(data.communityAdmins));
 	const mayModerate = (message: Statement) =>
+		!isGroupQuestion(message) &&
 		message.creatorId !== data.uid &&
 		!pendingIds.has(message.statementId) &&
-		mayHide({ group: data.role, community: data.communityRole }, { group: roleOf.get(message.creatorId), community: null });
+		mayHide({ group: data.role, community: data.communityRole }, {
+			group: roleOf.get(message.creatorId),
+			community: communityAdmins.has(message.creatorId) ? Role.admin : null,
+		});
 	/** Who may hide it has no need to report it. */
 	const mayReport = (message: Statement) =>
-		data.canReact && message.creatorId !== data.uid && !pendingIds.has(message.statementId) && !mayModerate(message);
+		!isGroupQuestion(message) &&
+		(data.canReact || data.suspended !== null) && message.creatorId !== data.uid && !pendingIds.has(message.statementId) && !mayModerate(message);
 	let reporting = $state<ReportTarget | null>(null);
 	const askReport = (message: Statement) => (reporting = { kind: 'message', id: message.statementId });
 	const names = $derived(
@@ -109,8 +131,10 @@
 
 	$effect(() => {
 		const id = rootId;
+		const inGroup = groupId;
 		live = null;
 		liveRoot = null;
+		liveGroup = null;
 		withLines = linesFrom([]);
 		pending = [];
 		replyTo = null;
@@ -129,8 +153,15 @@
 			votes.forgetCounted(next);
 			if (following) scrollToEnd();
 		});
-		const stopRoot = watchGroups([id], (_, message) => {
+		const stopDocs = watchGroups([id, inGroup], (changedId, message) => {
 			if (!message) return;
+			if (changedId === inGroup) {
+				liveGroup = message;
+				const { chatSlowMode } = message as WithSlowMode;
+				updateScreen(`b/${id}`, (branch) => ({ ...branch, group: { ...branch.group, chatSlowMode } }));
+
+				return;
+			}
 			liveRoot = message;
 			reactions.forgetConfirmed([message, ...(live ?? [])]);
 			votes.forgetCounted([message]);
@@ -138,7 +169,7 @@
 
 		return () => {
 			stopReplies();
-			stopRoot();
+			stopDocs();
 		};
 	});
 
@@ -178,11 +209,11 @@
 		ticks={waiting ? 'pending' : 'sent'}
 		quoted={message.replyTo ? byId.get(message.replyTo.statementId) : undefined}
 		reactions={reactions.of(message)}
-		onReact={data.canReact && !waiting ? (target, anchor) => (reactions.target = { message: target, anchor }) : undefined}
+		onReact={!isGroupQuestion(message) && (data.canReact || (data.suspended && message.creatorId === data.uid)) && !waiting ? (target, anchor) => (reactions.target = { message: target, anchor }) : undefined}
 		onShowReactions={(target) => (reactions.shownId = target.statementId)}
 		onReply={waiting ? undefined : onReply}
-		onEdit={data.canPost && !waiting && message.creatorId === data.uid ? own.startEdit : undefined}
-		onDelete={data.canPost && !waiting && message.creatorId === data.uid ? own.askDelete : undefined}
+		onEdit={canPost && !waiting && message.creatorId === data.uid ? own.startEdit : undefined}
+		onDelete={(data.canPost || data.suspended) && !waiting && !isGroupQuestion(message) && message.creatorId === data.uid ? own.askDelete : undefined}
 		onModerate={mayModerate(message) ? (target) => (moderating = target) : undefined}
 		onReport={mayReport(message) ? askReport : undefined}
 		onQuoteClick={jumpTo}
@@ -193,11 +224,11 @@
 {/snippet}
 
 <AppBar title={$t('Replies to the message')} subtitle={rootGone ? $t(rootGone) : root.statement} backHref={`/g/${groupId}`}>
-	{#snippet actions()}<BranchFollowBell {groupId} messageId={rootId} />{/snippet}
+	{#snippet actions()}{#if !closed}<BranchFollowBell {groupId} messageId={rootId} />{/if}{/snippet}
 </AppBar>
 
 <div class="thread" bind:this={scrollEl} onscroll={onScroll}>
-	{#if form && 'error' in form && form.error}
+	{#if form && 'error' in form && form.error && !('lastMessage' in form)}
 		<p class="thread__error" role="alert">{form.error}</p>
 	{/if}
 	<div class="thread__root">{@render bubble(root, true)}</div>
@@ -213,7 +244,7 @@
 			{#if row.newDay && i > 0}
 				<li class="thread__chip"><span>{dayChip(row.message.createdAt, $lang, $t)}</span></li>
 			{/if}
-			<li>{@render bubble(row.message, row.firstInRun, data.canPost ? startReply : undefined)}</li>
+			<li>{@render bubble(row.message, row.firstInRun, canPost ? startReply : undefined)}</li>
 		{/each}
 	</ol>
 </div>
@@ -222,10 +253,13 @@
 <ModerateMessage bind:message={moderating} {groupId} />
 <ReportDialog bind:target={reporting} />
 
-<ReactionLayer {reactions} {votes} messages={[root, ...replies]} uid={data.uid} {names} canReact={data.canReact} onEdit={data.canPost ? own.startEdit : undefined} onDelete={data.canPost ? own.askDelete : undefined} onHide={(message) => (moderating = message)} mayHide={mayModerate} onReport={askReport} {mayReport} />
+<ReactionLayer {reactions} {votes} messages={[root, ...replies]} uid={data.uid} {names} canReact={data.canReact} onEdit={canPost ? own.startEdit : undefined} onDelete={data.canPost || data.suspended ? own.askDelete : undefined} onHide={(message) => (moderating = message)} mayHide={mayModerate} onReport={askReport} {mayReport} />
 
 <footer class="thread__footer">
-	{#if data.canPost}
+	<SuspendedNote suspended={data.suspended} placeIds={[groupId, data.group.parentId]} />
+	{#if closed}
+		<p class="thread__note">{$t('This message became a question. New ideas go there, as solutions.')} <a href={questionPath(groupId, rootId)}>{$t('Go to the question')}</a></p>
+	{:else if canPost}
 		<form
 			method="POST"
 			action={own.editing ? '?/edit' : '?/send'}
@@ -236,24 +270,31 @@
 				formData.set('newId', mine.statementId);
 				pending = [...pending, mine];
 				text = '';
+				const quoted = replyTo;
 				replyTo = null;
 				sending = true;
 				scrollToEnd();
 				inputEl?.focus();
 
 				return async ({ result, update }) => {
+					slow.answered(result);
 					sending = false;
 					if (result.type === 'success') live = null;
-					else text = String(formData.get('text') ?? '');
+					else {
+						own.cancelEdit();
+						text = putBack(String(formData.get('text') ?? ''), text);
+						replyTo ??= quoted;
+					}
 					await update({ reset: false });
 					pending = pending.filter((p) => p.statementId !== mine.statementId);
 					scrollToEnd();
 				};
 			}}
 		>
-			<Composer {people} bind:text bind:replyTo bind:editing={own.editing} bind:inputEl disabled={sending || own.saving} />
+			<SlowModeNote seconds={slowSeconds} exempt={slowExempt} wait={slow} />
+			<Composer {people} bind:text bind:replyTo bind:editing={own.editing} bind:inputEl disabled={sending || own.saving} waiting={slow.left > 0 || (sending && myWait > 0)} />
 		</form>
-	{:else if data.isAnnouncements}
+	{:else if data.isAnnouncements && !data.suspended}
 		<p class="thread__note">{$t('Only admins can send messages')}</p>
 	{/if}
 </footer>

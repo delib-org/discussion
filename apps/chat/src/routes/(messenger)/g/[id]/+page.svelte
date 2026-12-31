@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
-	import { afterNavigate } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { enhance } from '$app/forms';
-	import type { Statement } from '@freedi/shared-types';
+	import { Role, type Statement } from '@freedi/shared-types';
 	import type { ActionData, PageData } from './$types';
 	import { lang, t, tp } from '$lib/i18n';
 	import { markGroupsSeen } from '$lib/groups/markSeen';
@@ -29,13 +29,19 @@
 	import { MessageReactions } from '$lib/groups/messageReactions.svelte';
 	import { MessageVotes } from '$lib/groups/messageVotes.svelte';
 	import VoteCount from '$lib/components/messenger/VoteCount.svelte';
-	import { branchPath } from '$lib/groups/model';
+	import { branchPath, isGroupQuestion, questionPath } from '$lib/groups/model';
+	import TurnIntoQuestion from '$lib/components/messenger/TurnIntoQuestion.svelte';
+	import QuestionCard from '$lib/components/messenger/QuestionCard.svelte';
 	import { goneText, mayHide } from '$lib/groups/hidden';
 	import ModerateMessage from '$lib/components/messenger/ModerateMessage.svelte';
 	import ReportDialog from '$lib/components/messenger/ReportDialog.svelte';
+	import SuspendedNote from '$lib/components/messenger/SuspendedNote.svelte';
+	import { howLong, slowModeOf, waitsInSlowMode, type WithSlowMode } from '$lib/groups/slowMode';
+	import { SlowModeWait } from '$lib/groups/slowModeWait.svelte';
+	import SlowModeNote from '$lib/components/messenger/SlowModeNote.svelte';
 	import type { ReportTarget } from '$lib/groups/reports';
 	import { parseMentions, type Mention } from '$lib/groups/mentions';
-	import { pendingMessage } from '$lib/groups/pending';
+	import { pendingMessage, putBack } from '$lib/groups/pending';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
@@ -54,6 +60,8 @@
 	let polledReadUpTo = $state<number | null>(null);
 	let pending = $state<Statement[]>([]);
 	let replyTo = $state<Statement | null>(null);
+	/** The message I was asked to turn into a question. */
+	let asking = $state<Statement | null>(null);
 	let text = $state('');
 	let sending = $state(false);
 	let scrollEl: HTMLDivElement | undefined = $state();
@@ -77,6 +85,12 @@
 	);
 
 	const group = $derived(liveGroup?.statementId === data.group.statementId ? liveGroup : data.group);
+	const slowSeconds = $derived(slowModeOf(group));
+	const slowExempt = $derived(!waitsInSlowMode(data.role, data.communityRole));
+	const myWait = $derived(slowExempt ? 0 : slowSeconds);
+	const slow = new SlowModeWait(() => myWait);
+	$effect.pre(() => slow.open(data.group.statementId, data.fromMemory ? undefined : data.lastMessage));
+
 	const groupName = $derived(data.isAnnouncements ? $t('Announcements') : group.statement);
 	const isMember = $derived(
 		data.role === 'admin' || data.role === 'member' || data.role === 'statement-creator',
@@ -118,14 +132,20 @@
 	/** The message an admin was asked to hide or to bring back. */
 	let moderating = $state<Statement | null>(null);
 	const roleOf = $derived(new Map(data.members.map((m) => [m.uid, m.role])));
-	/** The page does not know the community's admins: the server refuses the rest. */
+	const communityAdmins = $derived(new Set(data.communityAdmins));
 	const mayModerate = (message: Statement) =>
 		message.creatorId !== data.uid &&
 		!pendingIds.has(message.statementId) &&
-		mayHide({ group: data.role, community: data.communityRole }, { group: roleOf.get(message.creatorId), community: null });
+		mayHide({ group: data.role, community: data.communityRole }, {
+			group: roleOf.get(message.creatorId),
+			community: communityAdmins.has(message.creatorId) ? Role.admin : null,
+		});
 	/** Who may hide it has no need to report it. */
 	const mayReport = (message: Statement) =>
-		data.canReact && message.creatorId !== data.uid && !pendingIds.has(message.statementId) && !mayModerate(message);
+		(data.canReact || data.suspended !== null) && message.creatorId !== data.uid && !pendingIds.has(message.statementId) && !mayModerate(message);
+	/** My own message, or as an admin anybody's. */
+	const mayAsk = (message: Statement) =>
+		data.canPost && !pendingIds.has(message.statementId) && (message.creatorId === data.uid || data.isAdmin);
 	let reporting = $state<ReportTarget | null>(null);
 	const askReport = (message: Statement) => (reporting = { kind: 'message', id: message.statementId });
 	const names = $derived(
@@ -155,10 +175,10 @@
 		scrollEl?.scrollTo({ top: scrollEl.scrollHeight, behavior: smooth ? 'smooth' : 'instant' });
 	}
 
-	/** The message whose branch I come back from: the conversation opens there. */
+	/** The message whose branch, or the question whose solutions, I come back from: the conversation opens there. */
 	let cameFrom: string | undefined;
 	afterNavigate(({ from }) => {
-		cameFrom = from?.params?.id === groupId ? from.params.message : undefined;
+		cameFrom = from?.params?.id === groupId ? (from.params.message ?? from.params.question) : undefined;
 		if (cameFrom) scrollToStart();
 	});
 
@@ -231,15 +251,17 @@
 		seenTimer = setTimeout(postSeen, SEEN_DEBOUNCE_MS);
 	}
 
-	/** Its message count, name or grey lines changed. */
+	/** Its message count, name, grey lines or slow mode changed. */
 	function onGroupChange(id: string, next: Statement | undefined) {
-		reportSeen();
+		if (member) reportSeen();
 		if (!next) return;
 		const stick = following && eventsOf(next).at(-1)?.id !== eventsOf(group).at(-1)?.id;
 		liveGroup = next;
 		const { statement } = next;
 		const chatEvents = eventsOf(next);
-		updateScreen(`g/${id}`, (screen) => ({ ...screen, group: { ...screen.group, statement, chatEvents } }));
+		const { chatSlowMode } = next as WithSlowMode;
+		const changed = { statement, chatEvents, chatSlowMode };
+		updateScreen(`g/${id}`, (screen) => ({ ...screen, group: { ...screen.group, ...changed } }));
 		if (stick) scrollToEnd(true);
 	}
 
@@ -258,6 +280,7 @@
 		belowSince = null;
 		pending = [];
 		replyTo = null;
+		asking = null;
 		own.reset();
 		moderating = null;
 		reporting = null;
@@ -283,11 +306,12 @@
 
 		// The server may count a message some time after it arrived. What was marked
 		// seen before that is one short, so mark it again when the count changes.
-		const stopCount = mayReport ? watchGroups([id], onGroupChange) : undefined;
+		// Admins of the community may read here without being members: they see its grey lines too.
+		const stopCount = watchGroups([id], onGroupChange);
 
 		return () => {
 			stop();
-			stopCount?.();
+			stopCount();
 			seenWaiting = false;
 			clearTimeout(seenTimer);
 			// I left before the refresh or the timer: what was on screen is still seen.
@@ -363,6 +387,12 @@
 		setTimeout(() => (highlighted = null), HIGHLIGHT_MS);
 	}
 
+	/** From the grey line to the card of the question, also when it is too old to be loaded here. */
+	function showQuestion(questionId: string) {
+		if (document.getElementById(`m-${questionId}`)) jumpTo(questionId);
+		else void goto(questionPath(groupId, questionId));
+	}
+
 	/** Show my message at once with a clock; the server copy replaces it. */
 	function addPending(body: string, quoted: Statement | null, mentions: Mention[]): string {
 		const message = pendingMessage(data.group.statementId, body, data.uid, quoted, mentions);
@@ -397,7 +427,7 @@
 </AppBar>
 
 <div class="conversation" bind:this={scrollEl} onscroll={onScroll}>
-	{#if form && 'error' in form && form.error}
+	{#if form && 'error' in form && form.error && !('lastMessage' in form)}
 		<p class="conversation__error" role="alert">{form.error}</p>
 	{/if}
 
@@ -428,8 +458,13 @@
 					<li class="conversation__day"><span>{dayChip(item.at, $lang, $t)}</span></li>
 				{/if}
 				{#if item.kind === 'event'}
-					{@const line = eventText(item.event, data.uid)}
-					<li class="conversation__day conversation__event"><span>{$tp(line.key, line.params)}</span></li>
+					{@const line = eventText(item.event, data.uid, (seconds) => howLong(seconds, $lang, $t))}
+					<li class="conversation__day conversation__event">
+						{#if 'questionId' in item.event}
+							{@const { questionId } = item.event}
+							<button type="button" onclick={() => showQuestion(questionId)}>{$tp(line.key, line.params)}</button>
+						{:else}<span>{$tp(line.key, line.params)}</span>{/if}
+					</li>
 				{:else}
 					{@const row = item.row}
 					{@const mine = row.message.creatorId === data.uid}
@@ -439,6 +474,9 @@
 						</li>
 					{/if}
 					<li class:conversation__item--highlight={highlighted === row.message.statementId}>
+						{#if isGroupQuestion(row.message)}
+						<QuestionCard question={row.message} {mine} canDelete={data.canPost} canEnd={data.canReact && (mine || data.isAdmin)} href={questionPath(groupId, row.message.statementId)} />
+						{:else}
 						<MessageBubble
 							message={row.message}
 							{mine}
@@ -449,21 +487,23 @@
 								: ticksFor(row.message, readUpTo)}
 							quoted={row.message.replyTo ? byId.get(row.message.replyTo.statementId) : undefined}
 							reactions={reactions.of(row.message)}
-							onReact={data.canReact && !pendingIds.has(row.message.statementId)
+							onReact={(data.canReact || (data.suspended && mine)) && !pendingIds.has(row.message.statementId)
 								? (message, anchor) => (reactions.target = { message, anchor })
 								: undefined}
 							onShowReactions={(message) => (reactions.shownId = message.statementId)}
 							onReply={data.canPost && !pendingIds.has(row.message.statementId) ? startReply : undefined}
-							onEdit={mine && !pendingIds.has(row.message.statementId) ? own.startEdit : undefined}
+							onEdit={mine && data.canPost && !pendingIds.has(row.message.statementId) ? own.startEdit : undefined}
 							onDelete={mine && !pendingIds.has(row.message.statementId) ? own.askDelete : undefined}
 							onModerate={mayModerate(row.message) ? (message) => (moderating = message) : undefined}
 							onReport={mayReport(row.message) ? askReport : undefined}
+							onAsk={mayAsk(row.message) ? (message) => (asking = message) : undefined}
 							onQuoteClick={jumpTo}
 							branchHref={data.canPost && !pendingIds.has(row.message.statementId)
 								? branchPath(groupId, row.message.statementId)
 								: undefined}
 						/>
 						{#if !goneText(row.message)}<VoteCount counts={votes.counts(row.message)} vote={votes.mine(row.message)} {mine} />{/if}
+						{/if}
 						<BranchLink message={row.message} {mine} href={branchPath(groupId, row.message.statementId)} />
 					</li>
 				{/if}
@@ -493,6 +533,9 @@
 <DeleteMessage bind:message={own.deleting} />
 <ModerateMessage bind:message={moderating} {groupId} />
 <ReportDialog bind:target={reporting} />
+{#if data.canPost}
+	<TurnIntoQuestion bind:message={asking} {groupId} uid={data.uid} />
+{/if}
 
 <ReactionLayer
 	{reactions}
@@ -502,16 +545,19 @@
 	{names}
 	canReact={data.canReact}
 	onEdit={data.canPost ? own.startEdit : undefined}
-	onDelete={data.canPost ? own.askDelete : undefined}
+	onDelete={data.canPost || data.suspended ? own.askDelete : undefined}
 	onHide={(message) => (moderating = message)}
 	mayHide={mayModerate}
 	onReport={askReport}
 	{mayReport}
+	onAsk={(message) => (asking = message)}
+	{mayAsk}
 	branchHrefOf={(message) => (data.canPost ? branchPath(groupId, message.statementId) : undefined)}
 />
 
 {#if data.canRead}
 	<footer class="conversation__footer">
+		<SuspendedNote suspended={data.suspended} placeIds={[groupId, data.community.statementId]} />
 		{#if data.canPost}
 			<form
 				method="POST"
@@ -522,23 +568,31 @@
 					const id = addPending(String(formData.get('text') ?? '').trim(), replyTo, parseMentions(formData.get('mentions')));
 					formData.set('newId', id);
 					text = '';
+					const quoted = replyTo;
 					replyTo = null;
 					sending = true;
 					scrollToEnd(true);
 					inputEl?.focus();
 
 					return async ({ result, update }) => {
+						slow.answered(result);
 						sending = false;
 						if (result.type === 'success') live = null;
-						else text = String(formData.get('text') ?? '');
+						else {
+							own.cancelEdit();
+							text = putBack(String(formData.get('text') ?? ''), text);
+							replyTo ??= quoted;
+						}
 						await update({ reset: false });
 						pending = pending.filter((p) => p.statementId !== id);
 						scrollToEnd();
 					};
 				}}
 			>
-				<Composer {people} bind:text bind:replyTo bind:editing={own.editing} bind:inputEl disabled={sending || own.saving} />
+				<SlowModeNote seconds={slowSeconds} exempt={slowExempt} wait={slow} />
+				<Composer {people} bind:text bind:replyTo bind:editing={own.editing} bind:inputEl disabled={sending || own.saving} waiting={slow.left > 0 || (sending && myWait > 0)} />
 			</form>
+		{:else if data.suspended}<!-- Said above. -->
 		{:else if data.isAnnouncements}
 			<p class="conversation__note">{$t('Only admins can send messages')}</p>
 		{:else if !isMember}
@@ -585,7 +639,19 @@
 			color: var(--text-muted);
 		}
 	}
-	.conversation__event span {
+	.conversation__event button {
+		padding: 4px 12px;
+		border: none;
+		border-radius: 8px;
+		background: var(--chat-chip);
+		box-shadow: var(--bubble-shadow);
+		color: var(--text-muted);
+		font: inherit;
+		font-size: 0.78rem;
+		text-decoration: underline;
+		cursor: pointer;
+	}
+	.conversation__event :is(span, button) {
 		max-width: 85%;
 		text-align: center;
 		overflow-wrap: anywhere;

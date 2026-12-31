@@ -4,6 +4,7 @@
  * and a stable colour per sender. No Svelte, no Firebase.
  */
 import type { Statement } from '@freedi/shared-types';
+import { isGroupQuestion } from './model';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -63,6 +64,8 @@ export function layoutConversation(
 		const newDay = !prev || !sameDay(prev.createdAt, message.createdAt);
 		const firstInRun =
 			newDay ||
+			// A question is a card, not a bubble: the run begins again after it.
+			isGroupQuestion(prev) ||
 			prev.creatorId !== message.creatorId ||
 			message.createdAt - prev.createdAt > RUN_GAP_MS;
 		const isUnread =

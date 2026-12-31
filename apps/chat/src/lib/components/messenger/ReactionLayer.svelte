@@ -23,6 +23,8 @@
 		mayHide,
 		onReport,
 		mayReport,
+		onAsk,
+		mayAsk,
 	}: {
 		reactions: MessageReactions;
 		votes: MessageVotes;
@@ -42,6 +44,9 @@
 		/** Asks to report a message of somebody else. */
 		onReport?: (message: Statement) => void;
 		mayReport?: (message: Statement) => boolean;
+		/** Asks to turn a message into a question to the group. */
+		onAsk?: (message: Statement) => void;
+		mayAsk?: (message: Statement) => boolean;
 	} = $props();
 
 	const shown = $derived(messages.find((m) => m.statementId === reactions.shownId));
@@ -53,9 +58,10 @@
 	{@const { message, anchor } = reactions.target}
 	<ReactionPicker
 		{anchor}
+		{canReact}
 		mine={reactions.of(message)[uid]}
 		vote={votes.mine(message)}
-		onvote={canVoteOn(message, uid)
+		onvote={canReact && canVoteOn(message, uid)
 			? (vote) => {
 					votes.vote(message, vote);
 					reactions.target = null;
@@ -84,6 +90,12 @@
 		onreport={onReport && mayReport?.(message)
 			? () => {
 					onReport(message);
+					reactions.target = null;
+				}
+			: undefined}
+		onask={onAsk && mayAsk?.(message)
+			? () => {
+					onAsk(message);
 					reactions.target = null;
 				}
 			: undefined}

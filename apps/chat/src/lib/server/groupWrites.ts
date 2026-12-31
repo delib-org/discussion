@@ -47,6 +47,9 @@ import {
 import { goneText } from '$lib/groups/hidden';
 import { descriptionOf, splitMessage } from '$lib/groups/messageText';
 import type { Mention } from '$lib/groups/mentions';
+import { slowModeOf, slowModePlace, waitsInSlowMode, type LastMessage } from '$lib/groups/slowMode';
+import { writeInTurn } from './slowMode';
+import { refuseSuspended } from './suspensions';
 import type { SessionUser } from './writeActions';
 
 const STATEMENTS = Collections.statements;
@@ -323,7 +326,10 @@ async function audienceOf(message: Statement, groupId: string): Promise<MentionA
 	return mentionAudience(message.mentions, message.creatorId, groupId).catch(logMentionError);
 }
 
-/** Post a plain chat message in a group. `id`: the one the sender's browser shows it with already. */
+/**
+ * Post a plain chat message in a group. `id`: the one the sender's browser shows it with already.
+ * Answers with what the browser needs to count down in slow mode.
+ */
 export async function sendGroupMessage(
 	user: SessionUser,
 	groupId: string,
@@ -334,7 +340,7 @@ export async function sendGroupMessage(
 		branchOf,
 		mentions: claimed = [],
 	}: { id?: string; replyToId?: string; branchOf?: string; mentions?: Mention[] } = {},
-): Promise<Statement> {
+): Promise<LastMessage> {
 	const body = text.trim();
 	if (!body) throw error(400, 'Empty message');
 	if (body.length > MAX_MESSAGE_LENGTH) throw error(400, 'Message is too long');
@@ -350,6 +356,7 @@ export async function sendGroupMessage(
 	if (!readable || !canPost(group, role, communityRole)) {
 		throw error(403, 'You cannot post in this group');
 	}
+	await refuseSuspended(user.uid, [groupId, group.parentId]);
 
 	const branch = branchOf ? await getStatement(branchOf) : null;
 	if (branchOf && (!branch || !isMessage(branch) || branch.parentId !== groupId)) {
@@ -392,10 +399,11 @@ export async function sendGroupMessage(
 	};
 
 	// `create`, not `set`: an id from a browser must never replace something that is there.
-	const batch = adminDb.batch();
-	batch.create(adminDb.collection(STATEMENTS).doc(message.statementId), message);
-	writeParagraphs(batch, message, paragraphs);
-	await batch.commit();
+	const wait = waitsInSlowMode(role, communityRole) ? slowModeOf(group) : 0;
+	const at = await writeInTurn(user.uid, slowModePlace({ groupId, branchId: branch?.statementId }), wait, (tx) => {
+		tx.create(adminDb.collection(STATEMENTS).doc(message.statementId), message);
+		writeParagraphs(tx, message, paragraphs);
+	});
 	const audience = await audienceOf(message, groupId);
 	const tagged = new Set(audience?.members.map((sub) => sub.userId));
 	await (branch ? afterBranchReply(message, branch, tagged) : afterGroupMessage(message, tagged));
@@ -404,7 +412,7 @@ export async function sendGroupMessage(
 		await tellMentioned(message, group, audience, { branch }).catch(logMentionError);
 	}
 
-	return message;
+	return { at, now: Date.now() };
 }
 
 /** In the group's conversation, or in a branch of it. */
@@ -422,10 +430,18 @@ export async function groupOfMine(user: SessionUser, groupId: string): Promise<S
 	return group;
 }
 
-/** A message that this person may react to, vote on or report, or an error. */
-export async function messageToRespondTo(user: SessionUser, groupId: string, messageId: string): Promise<Statement> {
+/** A message of a group this person belongs to, or an error. */
+export async function messageOfMyGroup(user: SessionUser, groupId: string, messageId: string): Promise<Statement> {
 	const [message] = await Promise.all([getStatement(messageId), groupOfMine(user, groupId)]);
 	if (!message || !isMessage(message) || !(await belongsTo(groupId, message))) throw error(404, 'Message not found');
+
+	return message;
+}
+
+/** A message that this person may react to or vote on, or an error. */
+export async function messageToRespondTo(user: SessionUser, groupId: string, messageId: string): Promise<Statement> {
+	const [message, group] = await Promise.all([messageOfMyGroup(user, groupId, messageId), groupOfMine(user, groupId)]);
+	await refuseSuspended(user.uid, [groupId, group.parentId]);
 
 	return message;
 }

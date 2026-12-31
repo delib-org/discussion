@@ -9,9 +9,10 @@
  *   - Announcements = the Group whose id is `announcementsIdOf(communityId)`.
  *   - Message       = `statements` doc, `statementType: statement`, `parentId: <groupId>`.
  *   - Branch reply  = the same as a message, but `parentId: <messageId>`. One level only.
+ *   - Question      = `statementType: question` in a group, with its solutions under it (`questions.ts`).
  *   - Member        = `statementsSubscribe/{uid}--{statementId}` with a `Role`.
  */
-import { Access, OPEN_ACCESS_SCOPE, Role, StatementType } from '@freedi/shared-types';
+import { Access, OPEN_ACCESS_SCOPE, Role, SourceApp, StatementType } from '@freedi/shared-types';
 import type { Statement, StatementSubscription } from '@freedi/shared-types';
 
 export const TOP_PARENT = 'top';
@@ -46,13 +47,31 @@ export function isMessage(s: Pick<Statement, 'statementType' | 'hide'>): boolean
 	return s.statementType === StatementType.statement && !s.hide;
 }
 
+/**
+ * A question that was asked in the chat of a group. Those of other Freedi apps are
+ * left alone: they have rules of their own.
+ */
+export function isGroupQuestion(s: Pick<Statement, 'statementType' | 'hide' | 'sourceApp'>): boolean {
+	return s.statementType === StatementType.question && s.sourceApp === SourceApp.CHAT && !s.hide;
+}
+
+/** What a group's conversation shows, besides its grey lines. */
+export function isInConversation(s: Pick<Statement, 'statementType' | 'hide' | 'sourceApp'>): boolean {
+	return isMessage(s) || isGroupQuestion(s);
+}
+
+/** The screen with the solutions to one question. */
+export function questionPath(groupId: string, questionId: string): string {
+	return `/g/${groupId}/q/${questionId}`;
+}
+
 /** The screen with the replies to one message. */
 export function branchPath(groupId: string, messageId: string): string {
 	return `/g/${groupId}/b/${messageId}`;
 }
 
 /**
- * The `parents` of a branch reply: only the message. Freedi's functions count a
+ * The `parents` of a branch reply, or of a solution to a question: only the message. Freedi's functions count a
  * message as unread at every id listed here, and a side talk must not make the
  * whole group unread. The way up is still there, through `parentId`.
  */

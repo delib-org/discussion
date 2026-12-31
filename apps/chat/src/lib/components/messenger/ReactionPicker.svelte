@@ -9,6 +9,7 @@
 
 	let {
 		anchor,
+		canReact,
 		mine,
 		vote = 0,
 		onvote,
@@ -18,11 +19,14 @@
 		ondelete,
 		onhide,
 		onreport,
+		onask,
 		onpick,
 		onclose,
 	}: {
 		/** Where the message is on the screen. */
 		anchor: DOMRect;
+		/** False while I am suspended: then only what is left to me shows. */
+		canReact: boolean;
 		/** My reaction now, if any. */
 		mine?: string;
 		/** My vote now. */
@@ -41,6 +45,8 @@
 		onhide?: () => void;
 		/** Report this message to the admins. */
 		onreport?: () => void;
+		/** Turn this message into a question to the group. */
+		onask?: () => void;
 		onpick: (emoji: string) => void;
 		onclose: () => void;
 	} = $props();
@@ -105,6 +111,7 @@
 			</div>
 		{/if}
 		<div class="picker__bar">
+			{#if canReact}
 			{#each QUICK_REACTIONS as emoji (emoji)}
 				<button
 					type="button"
@@ -116,6 +123,7 @@
 			<button type="button" class="picker__more" aria-label={$t('More emojis')} title={$t('More emojis')} onclick={() => (all = true)}>
 				<Icon name="plus" size={20} />
 			</button>
+			{/if}
 			<button type="button" class="picker__more" aria-label={$t('Copy')} title={$t('Copy')} onclick={copy}>
 				<Icon name="copy" size={20} />
 			</button>
@@ -145,6 +153,11 @@
 				</a>
 			{/if}
 		</div>
+		{#if onask}
+			<div class="picker__votes picker__ask">
+				<button type="button" onclick={onask}><Icon name="question" size={20} />{$t('Turn into a question')}</button>
+			</div>
+		{/if}
 	{/if}
 </dialog>
 
@@ -202,6 +215,15 @@
 				outline: 2px solid var(--chat-unread);
 				outline-offset: -2px;
 			}
+		}
+	}
+	.picker__ask {
+		padding: 2px 10px 10px;
+
+		button {
+			border-color: var(--question-border);
+			color: var(--question);
+			font-weight: 600;
 		}
 	}
 	.picker__bar {

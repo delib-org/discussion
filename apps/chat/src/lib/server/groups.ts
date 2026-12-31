@@ -8,10 +8,15 @@ import { Collections, Role, StatementType } from '@freedi/shared-types';
 import type { Statement, StatementSubscription } from '@freedi/shared-types';
 import type { UnreadGroup } from '$lib/badge';
 import { withLines } from './messageBody';
+import { slowModePlace, type LastMessage } from '$lib/groups/slowMode';
+import type { Suspended } from '$lib/groups/suspensions';
 import { adminDb } from './firebaseAdmin';
+import { lastMessageOf } from './slowMode';
+import { suspensionOf } from './suspensions';
 import { getStatement, toStatement, withTimeout } from './conversation';
 import { votesOf } from './messageVotes';
 import type { Votes } from '$lib/groups/votes';
+import { MAX_SOLUTIONS, isSolution, mayDecide, ratingOf, type Ratings } from '$lib/groups/questions';
 import {
 	TOP_PARENT,
 	announcementsIdOf,
@@ -25,9 +30,12 @@ import {
 	isAnnouncements,
 	isCommunity,
 	isGroup,
+	isGroupQuestion,
+	isInConversation,
 	isMessage,
 	lastActivityOf,
 	policyOf,
+	questionPath,
 	subscriptionIdOf,
 	unreadCount,
 	readByAllUpTo,
@@ -280,16 +288,22 @@ export interface GroupLoad {
 	canRead: boolean;
 	canPost: boolean;
 	canReact: boolean;
+	/** I may read, but not write, for now. */
+	suspended: Suspended | null;
 	isAdmin: boolean;
 	isAnnouncements: boolean;
 	messages: Statement[];
 	myVotes: Votes;
 	waiting: StatementSubscription[];
 	members: MemberSummary[];
+	/** Only for an admin of the group alone: whose messages they may not hide. */
+	communityAdmins: string[];
 	/** My messages up to this time are read by every other member (two ticks). */
 	readByAllUpTo: number | null;
 	/** When I opened the group before this visit, for the unread divider. */
 	myLastRead: number;
+	/** When I last wrote here, for the wait in slow mode. */
+	lastMessage: LastMessage;
 }
 
 /** An admin answers a request by name and picture; the address stays on the server. */
@@ -311,6 +325,28 @@ async function membersOf(statementId: string): Promise<{ active: MemberSummary[]
 		active: subs.filter((s) => isActiveRole(s.role)).map(toMemberSummary),
 		waiting: subs.filter((s) => s.role === Role.waiting).map(withoutEmail),
 	};
+}
+
+/**
+ * The community's admins, for a group's admin who is not one of them: what they
+ * wrote cannot be hidden from there, only reported. Empty for anybody else, whose
+ * screen has no use for it.
+ */
+export async function communityAdminsFor(
+	{ role, communityRole }: { role: Role | null; communityRole: Role | null },
+	communityId: string,
+): Promise<string[]> {
+	if (!isAdminRole(role) || isAdminRole(communityRole)) return [];
+	const snap = await withTimeout(
+		adminDb
+			.collection(SUBSCRIPTIONS)
+			.where('statementId', '==', communityId)
+			.where('role', 'in', [Role.admin, Role.creator])
+			.get(),
+		'community admins',
+	);
+
+	return snap.docs.map((d) => (d.data() as StatementSubscription).userId);
 }
 
 /** The caller's roles around a group, and whether they may read it. */
@@ -347,7 +383,10 @@ async function openGroup(id: string, uid: string) {
 	const community = await getStatement(group.parentId);
 	if (!community) throw error(404, 'Community not found');
 
-	const { role, communityRole, readable } = await readAccessOf(group, community.statementId, uid);
+	const [{ role, communityRole, readable }, suspended] = await Promise.all([
+		readAccessOf(group, community.statementId, uid),
+		suspensionOf(uid, [id, community.statementId]),
+	]);
 	const isAdmin = isAdminRole(role) || isAdminRole(communityRole);
 
 	return {
@@ -358,8 +397,9 @@ async function openGroup(id: string, uid: string) {
 		policy: policyOf(group),
 		communityPolicy: policyOf(community),
 		canRead: readable,
-		canPost: readable && canPost(group, role, communityRole),
-		canReact: readable && canReact(role, communityRole),
+		canPost: readable && !suspended && canPost(group, role, communityRole),
+		canReact: readable && !suspended && canReact(role, communityRole),
+		suspended,
 		isAdmin,
 		isAnnouncements: isAnnouncements(group),
 	};
@@ -375,7 +415,7 @@ async function messagesUnder(parentId: string): Promise<Statement[]> {
 	return withLines(
 		snap.docs
 			.map((d) => toStatement(d.data()))
-			.filter(isMessage)
+			.filter(isInConversation)
 			.reverse(),
 	);
 }
@@ -384,10 +424,15 @@ async function messagesUnder(parentId: string): Promise<Statement[]> {
 export async function loadGroup(id: string, uid: string): Promise<GroupLoad> {
 	const base = await openGroup(id, uid);
 	const { isAdmin } = base;
-	if (!base.canRead) return { ...base, group: withoutPreview(base.group), messages: [], myVotes: {}, waiting: [], members: [], readByAllUpTo: null, myLastRead: 0 };
+	if (!base.canRead) return { ...base, group: withoutPreview(base.group), messages: [], myVotes: {}, waiting: [], members: [], communityAdmins: [], readByAllUpTo: null, myLastRead: 0, lastMessage: { at: null, now: Date.now() } };
 
 	const messages = await messagesUnder(id);
-	const [{ active, waiting }, myVotes] = await Promise.all([membersOf(id), votesOf(uid, messages)]);
+	const [{ active, waiting }, myVotes, communityAdmins, lastMessage] = await Promise.all([
+		membersOf(id),
+		votesOf(uid, messages),
+		communityAdminsFor(base, base.community.statementId),
+		lastMessageOf(uid, slowModePlace({ groupId: id })),
+	]);
 	const me = active.find((m) => m.uid === uid);
 
 	return {
@@ -396,8 +441,10 @@ export async function loadGroup(id: string, uid: string): Promise<GroupLoad> {
 		myVotes,
 		waiting: isAdmin ? waiting : [],
 		members: sortMembers(active, uid),
+		communityAdmins,
 		readByAllUpTo: readByAllUpTo(active, uid),
 		myLastRead: me?.lastRead ?? 0,
+		lastMessage,
 	};
 }
 
@@ -409,24 +456,78 @@ export interface BranchLoad {
 	/** My votes on the message and its replies. */
 	myVotes: Votes;
 	members: MemberSummary[];
+	/** As in `GroupLoad`. */
+	communityAdmins: string[];
 	role: Role | null;
 	communityRole: Role | null;
 	canPost: boolean;
 	canReact: boolean;
+	suspended: Suspended | null;
 	isAnnouncements: boolean;
+	/** As in `GroupLoad`. */
+	lastMessage: LastMessage;
 }
 
 /** One message of a group with its replies, oldest first. Only for who may read the group. */
 export async function loadBranch(messageId: string, uid: string): Promise<BranchLoad> {
 	const found = await getStatement(messageId);
-	if (!found || !isMessage(found)) throw error(404, 'Message not found');
+	if (!found || !isInConversation(found)) throw error(404, 'Message not found');
 	const [root] = await withLines([found]);
-	const { group, role, communityRole, canRead: readable, canPost, canReact, isAnnouncements } = await openGroup(root.parentId, uid);
+	const { group, role, communityRole, canRead: readable, canPost, canReact, suspended, isAnnouncements } = await openGroup(root.parentId, uid);
 	if (!readable) throw error(403, 'Not allowed');
-	const [replies, { active }] = await Promise.all([messagesUnder(messageId), membersOf(group.statementId)]);
+	const [replies, { active }, communityAdmins, lastMessage] = await Promise.all([
+		messagesUnder(messageId),
+		membersOf(group.statementId),
+		communityAdminsFor({ role, communityRole }, group.parentId),
+		lastMessageOf(uid, slowModePlace({ groupId: group.statementId, branchId: messageId })),
+	]);
 	const myVotes = await votesOf(uid, [root, ...replies]);
 
-	return { group, root, replies, myVotes, members: sortMembers(active, uid), role, communityRole, canPost, canReact, isAnnouncements };
+	return { group, root, replies, myVotes, members: sortMembers(active, uid), communityAdmins, role, communityRole, canPost, canReact, suspended, isAnnouncements, lastMessage };
+}
+
+export interface QuestionLoad {
+	group: Statement;
+	question: Statement;
+	/** Oldest first. The screen puts them in an order of its own. */
+	solutions: Statement[];
+	myRatings: Ratings;
+	canPost: boolean;
+	canRate: boolean;
+	/** I asked, or I am an admin: I choose what is accepted. */
+	mayDecide: boolean;
+	suspended: Suspended | null;
+}
+
+/** One question of a group with its solutions. Only for who may read the group. */
+export async function loadQuestion(questionId: string, uid: string): Promise<QuestionLoad> {
+	const question = await getStatement(questionId);
+	if (!question || !isGroupQuestion(question)) throw error(404, 'Question not found');
+	const { group, role, communityRole, canRead: readable, canPost, canReact: canRate, suspended } = await openGroup(question.parentId, uid);
+	if (!readable) throw error(403, 'Not allowed');
+	const [solutions, mine] = await withTimeout(
+		Promise.all([
+			adminDb.collection(STATEMENTS).where('parentId', '==', questionId).orderBy('createdAt', 'desc').limit(MAX_SOLUTIONS).get(),
+			adminDb.collection(Collections.evaluations).where('parentId', '==', questionId).where('evaluatorId', '==', uid).get(),
+		]),
+		'solutions',
+	);
+
+	return {
+		group,
+		question,
+		solutions: solutions.docs
+			.map((d) => toStatement(d.data()))
+			.filter(isSolution)
+			.reverse(),
+		myRatings: Object.fromEntries(
+			mine.docs.map((d) => [d.data().statementId as string, ratingOf(d.data().evaluation)]).filter(([, rating]) => rating !== undefined),
+		),
+		canPost,
+		canRate,
+		mayDecide: canRate && mayDecide(question, uid, role, communityRole),
+		suspended,
+	};
 }
 
 /**
@@ -438,11 +539,17 @@ export async function groupScreenOf(id: string): Promise<string | null> {
 	const statement = await getStatement(id);
 	if (!statement) return null;
 	if (isGroup(statement)) return `/g/${id}`;
+	if (isGroupQuestion(statement)) return questionPath(statement.parentId, id);
+	if (isSolution(statement)) {
+		const question = await getStatement(statement.parentId);
+
+		return question && isGroupQuestion(question) ? questionPath(question.parentId, question.statementId) : null;
+	}
 	if (!isMessage(statement)) return null;
 	const parent = await getStatement(statement.parentId);
 	if (!parent) return null;
 	if (isGroup(parent)) return branchPath(parent.statementId, id);
-	if (!isMessage(parent)) return null;
+	if (!isInConversation(parent)) return null;
 	const above = await getStatement(parent.parentId);
 
 	return above && isGroup(above) ? branchPath(above.statementId, parent.statementId) : null;
@@ -450,18 +557,18 @@ export async function groupScreenOf(id: string): Promise<string | null> {
 
 /**
  * What a phone notification is about: the group that got a message, or the
- * message that got a reply. Null for anything else. Only for who may read it.
+ * message or question that got a reply. Null for anything else. Only for who may read it.
  */
 export async function pushPlaceOf(parentId: string, uid: string): Promise<{ title: string; url: string } | null> {
 	const parent = await getStatement(parentId);
-	if (!parent || !(isGroup(parent) || isMessage(parent))) return null;
+	if (!parent || !(isGroup(parent) || isInConversation(parent))) return null;
 	const groupId = isGroup(parent) ? parentId : parent.parentId;
 	const { canRead: readable } = await openGroup(groupId, uid);
 	if (!readable) throw error(403, 'Not allowed');
 
 	return {
 		title: parent.statement.slice(0, MAX_PUSH_TITLE),
-		url: isGroup(parent) ? `/g/${parentId}` : branchPath(groupId, parentId),
+		url: isGroup(parent) ? `/g/${parentId}` : isGroupQuestion(parent) ? questionPath(groupId, parentId) : branchPath(groupId, parentId),
 	};
 }
 

@@ -33,7 +33,7 @@ export const bellCount = derived(
 
 /** The conversation at this address: a group, a community, a question or a reply branch. */
 export function conversationAt(pathname: string): string | undefined {
-	const match = /^\/(?:g\/[^/]+\/b|[gcq])\/([^/]+)\/?$/.exec(pathname);
+	const match = /^\/(?:g\/[^/]+\/[bq]|[gcq])\/([^/]+)\/?$/.exec(pathname);
 
 	return match?.[1];
 }

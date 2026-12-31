@@ -202,7 +202,7 @@ A reply can go into a branch of its message, so a side talk does not fill the gr
 
 ## 17. Hiding a message (2026-12-28)
 
-Stage 1 of the moderation tools, see the [PRD](../prd/14-moderation-tools.md) (in Hebrew). Reports are in §19. Suspensions are not built yet.
+Stage 1 of the moderation tools, see the [PRD](../prd/14-moderation-tools.md) (in Hebrew). Reports are in §19, suspensions in §20.
 
 - **Who:** a group's admin hides messages of members; a community's admin also those of admins, in every group of the community. Nobody hides or brings back their own message. A member who sends the request by hand is refused.
 - **How:** "Hide" next to a message (or in the reaction bar on touch), with a reason. Everyone sees "This message was hidden by an admin" in its place; its reply branch stays open. Admins see "Bring back" there, which first shows them the text, the reason and who hid it.
@@ -210,7 +210,8 @@ Stage 1 of the moderation tools, see the [PRD](../prd/14-moderation-tools.md) (i
 - **Bringing back** uses the server's copy only, because a writer may change their own message document. The quotes come back; the chat list shows the message again only after the next one arrives.
 - **The writer** gets a notice in the bell with the reason, without the admin's name.
 - **After 30 days** the text cannot come back. It is erased the next time anybody hides a message; a TTL policy on `chatHidden.expiresAt` would do it on time.
-- `chatModerationLog` keeps who hid or restored what, when and why, without the text. No screen shows it yet.
+- **The other admins** of the group and the community get a notice in the bell with the reason. Bringing the message back takes it away.
+- `chatModerationLog` keeps who hid or restored what, when and why, without the text. Admins see the last 10 lines in the group info, under the reports, without what was done about themselves.
 - **Later lines** of the message (§18) are emptied where they stand, not removed: Freedi's functions may tell the branch's followers about a paragraph that is made again. Bringing back fills them.
 - **A writer who takes the mark off** in the database does not win: "Hide" works again, keeps the first text, and drops what they wrote since.
 - **No other copy:** Freedi's functions keep the earlier text of a changed statement in its `statementHistory` for 90 days, but not of a hidden or deleted chat message (since 2026-12-28 on `freedi-test`). What was hidden or deleted before that goes when its 90 days are over.
@@ -233,11 +234,58 @@ Stored as in every Freedi product: a title, and paragraphs under it.
 
 Stage 2 of the moderation tools (§17).
 
-- **Who reports:** any member, a message of somebody else ("Report" next to it, or in the reaction bar on touch) or another member (tap them in the group info). With a reason, and a few words if they like. Whoever may hide a message sees "Hide" there instead of "Report".
+- **Who reports:** any member, a message of somebody else ("Report" next to it, or in the reaction bar on touch) or another member (tap them in the group info). With a reason, and a few words if they like. Whoever may hide a message sees "Hide" there instead of "Report"; a group's admin reports what a community's admin wrote.
 - **Who sees it:** the group's admins and the community's, in the bell and under "Reports" in the group info. Never the person it is about, also when they are an admin. Admins see who reported; the writer is not told.
 - **One row for each message or member**, with the number of reports. The same person counts once while it is open.
 - **What an admin does:** goes to the message, hides it (§17), or closes the reports without action. Hiding a message anywhere closes its reports. Closing takes the notice away from every admin. If a new report came since the admin looked, closing is refused.
 - **Stored** in `chatReports/{m_<message> | u_<group>_<member>}`, which only the server reads and writes. It has no copy of the message's text: admins see what the message says now, and whether it was edited since. Closing deletes the document; `chatModerationLog` keeps who closed it, when, and the reasons.
 - **At most 20 reports a day** for each person (`chatReportCounts`).
-- **When the only admin is reported,** nobody else can handle it. The person who reports is told so. The PRD wants these to reach the app team, but no address was chosen yet.
+- **When the only admin is reported,** nobody else can handle it. The person who reports is told so, and so is an only admin who reports somebody. The PRD wants these to reach the app team, but no address was chosen yet.
 - No phone notification: only the bell and a pop-up inside the app.
+
+## 20. Suspending a member (2026-12-28)
+
+Stage 3 of the moderation tools (§17, §19).
+
+- **What it stops:** writing in the group and its branches, editing, reacting, voting and inviting. Reading, reporting and deleting one's own messages stay. The server checks each of them, not only the buttons.
+- **How long:** an hour, 24 hours or 7 days, with a reason. It ends by itself, or an admin ends it early.
+- **Who:** a group's admin suspends members, in that group. A community's admin also suspends group admins, and may choose all the groups of the community. Nobody suspends a community admin (dismiss them first), or ends their own suspension.
+- **Where:** tap a member in the group info, or "Suspend" in a report. Suspending closes the reports about the member; reports of their messages stay open, to be hidden or not.
+- **What they see:** until when and why, in place of the message box, also when it begins or ends while the page is open. They are not told who did it. The rest of the group is not told. The other admins of the group and the community get a notice, and see it in the member list and under "What admins did".
+- **Stored** in `chatSuspensions/{uid}--{group or community}`, which only the server reads and writes. Not in the membership record: a member may change most of their own, and leaving and joining again would undo it.
+- **Known limits:** Freedi's rules know nothing of it, so somebody technical could still write straight to the database. A suspended group admin can still use the admin tools, but cannot write.
+
+## 21. Slow mode (2026-12-29)
+
+For a heated group, see the [PRD](../prd/13-slow-mode.md) (in Hebrew). Everybody waits the same time between their messages.
+
+- **Who sets it:** an admin of the group or of the community, in the group info: off, 10 or 30 seconds, 1, 5 or 15 minutes. A grey line in the chat says who turned it on, changed it or turned it off. Announcements has no such setting.
+- **Who waits:** members. Admins of the group and of the community do not.
+- **What counts:** new messages, in the group and its branches together. Editing, deleting, reacting and voting stay free, and deleting a message does not shorten the wait. A new time counts at once, also for who is waiting.
+- **What they see:** the time beside the message box, then a countdown after sending. They can write meanwhile, but not send. A message that the server refused goes back into the box.
+- **Stored** in `chatSlowMode` on the group (seconds, this app's own field), so open screens hear of a change. When each person last wrote is in `chatLastMessages/{uid}--{group}`, which only the server reads and writes. It is kept also while slow mode is off, so that turning it on counts at once.
+- **The server decides** (`server/slowMode.ts`): the check and the message are one transaction, so of two sent together one is refused.
+- **Still open for the team:** whether admins wait, one wait for the group and its branches, which times, and naming the admin. `groups/slowMode.ts` says where to change each.
+- **Known limit:** as with suspending (§20), Freedi's rules know nothing of it, so somebody technical could still write straight to the database.
+
+## 22. A question with solutions (2026-12-30)
+
+Somebody asks the group, everybody suggests solutions and rates them, and in the end it is decided. The approved design: [canvas](https://claude.ai/artifact/21Xh25Rm5zXpojVTqFC2ej).
+
+- **Asking:** one writes a message, and chooses "Turn into a question" among its options (hovering on a computer, holding a finger on a phone). There was a "?" button beside the message box first; Tal found it unclear (2026-12-30). The writer may do it, and may change the words on the way; an admin may do it to anybody's message, in the writer's words. The message becomes a card in its place, with its lines in one, up to 200 characters. It takes no turn in slow mode (§21), because the message took one; a solution does.
+- **Replies** that the message had stay readable from the card, and no new ones are added: ideas are solutions now. Its reactions and votes do not show on the card.
+- **Its own screen,** `/g/<group>/q/<question>`, with "Rating" and "Results".
+- **Rating:** five faces, from -1 to 1 in steps of a half. The order of the solutions is random, another one for each person and always the same for them. What is suggested while the screen is open comes last. One's own suggestion starts with one's highest rating (+1), and one can change it: people also write down ideas of others. It counts in the score like any rating, but does not open the results.
+- **Results** open after one's first rating, and show only what one rated or suggested, by consensus. The number is Freedi's consensus score (`calcAgreement`) times 100. "Opinions are split" when at least 30% are for and 30% against, from four ratings up.
+- **Changing a suggestion:** only its writer, until the discussion ends. The ratings stay and it is marked as edited.
+- **Ending:** whoever asked, or an admin, marks one or several solutions. They see all the scores then. After that nobody rates, suggests or edits, and everybody sees all the results.
+- **Where to end it:** "End the discussion" on the card, and under both tabs of its screen. It needs at least one solution, and not a rating of one's own first.
+- **A timer:** the same people can set when it ends by itself (up to 90 days ahead) and whether the top 1, 2 or 3 solutions by consensus are accepted then. The card and the screen say when. From that moment nobody rates or suggests. Everybody is told, also whoever set it. Without any solution it stays open and the timer goes. An open screen ends it at the moment (`/api/end-due`); when nobody is there, the scheduled function `chatEndQuestions` in `site/` does within 5 minutes. `chatTimer` is on the question, and `chatDeadlines` is the server's own list.
+- **Reopening:** whoever asked, or an admin, can open an ended discussion again, after a second press. The solutions and ratings stay, the result leaves the card, and the notices of it leave the bell. The group sees a quiet grey line and gets no notice. Ending it again tells the group again.
+- **Deleting:** whoever asked can delete the question while it has no solutions, or only their own, which go with it: on the card, or at the top of its screen. An admin cannot. It stands in the chat as a deleted message, with the replies it had, and its grey lines are taken away. The ratings stay stored, without any words.
+- **The result is on the card itself,** in its place in the conversation, so that whoever scrolls the chat reads it without going in. A quiet grey line at the end of the chat says who ended the discussion, and leads to the card.
+- **Notices:** none for turning a message into a question, only a quiet grey line that leads to the card; its own notice was sent when it was written. One for the result, to whoever did not silence the group. A new solution is not told to the group.
+- **Stored** as Freedi's own data: a `question` under the group, an `option` under the question, a rating in `evaluations`. The option's `parents` has only the question, so that solutions do not make the group unread. This app's own fields on the question: `chatSolutions`, `chatOthersSolutions` (those not by whoever asked), `chatRaters`, `chatReplies` (how many replies the message had) and `chatDecision` (what was chosen, by whom, when). Not `isChosen` or `results`: Freedi's functions write those by themselves after each rating.
+- **Only questions asked in the chat** show as cards (`sourceApp: chat`). Those that the main app keeps in a group are left alone.
+- **The scores** are kept by Freedi's functions, or by `countRating` in `withoutFunctions.ts` on a developer's own project.
+- **Known limits:** hiding the scores is only a rule of the screen, as they are on the solution's document. Ratings are not anonymous: Freedi's rules let any signed-in person read them. A question with solutions of others, or a single solution, cannot be deleted, and neither can be hidden or reported yet. Search finds questions, but not solutions.

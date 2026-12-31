@@ -18,7 +18,31 @@ export interface RenameEvent {
 	at: number;
 }
 
-export type GroupEvent = RenameEvent;
+/** An admin turned slow mode on or off, or changed its time. In seconds, 0 is off. */
+export interface SlowModeEvent {
+	id: string;
+	kind: 'slowMode';
+	from: number;
+	to: number;
+	byUid: string;
+	byName: string;
+	at: number;
+}
+
+/** A message became a question to the group, or the question was ended, with what was chosen (`questions.ts`), or opened again. */
+export interface QuestionEvent {
+	id: string;
+	kind: 'asked' | 'decided' | 'reopened';
+	/** Its timer ended it. */
+	auto?: boolean;
+	questionId: string;
+	question: string;
+	byUid: string;
+	byName: string;
+	at: number;
+}
+
+export type GroupEvent = RenameEvent | SlowModeEvent | QuestionEvent;
 
 /** A group's document with its grey lines. The field is this app's own, not in Freedi's types. */
 export type WithEvents = Statement & { chatEvents?: GroupEvent[] };
@@ -36,16 +60,31 @@ export function addEvent(events: GroupEvent[], event: GroupEvent): GroupEvent[] 
 	return [...events, event].slice(-MAX_EVENTS);
 }
 
+const KNOWN_KINDS: Record<GroupEvent['kind'], true> = {
+	renamed: true,
+	slowMode: true,
+	asked: true,
+	decided: true,
+	reopened: true,
+};
+
+/** A page that stayed open runs old code, and may get lines of a kind that is newer than it. */
+const isKnown = ({ kind }: GroupEvent): boolean => Object.hasOwn(KNOWN_KINDS, kind);
+
 export type TimelineItem =
 	| { kind: 'message'; id: string; at: number; newDay: boolean; row: ConversationRow }
 	| { kind: 'event'; id: string; at: number; newDay: boolean; event: GroupEvent };
 
-/** Messages and grey lines in one list, oldest first, with the date chips in the right places. */
+/**
+ * Messages and grey lines in one list, oldest first, with the date chips in the right places.
+ * Lines this version cannot word are left out here and not in `eventsOf`, which is also what
+ * the server writes back.
+ */
 export function timeline(rows: ConversationRow[], events: GroupEvent[]): TimelineItem[] {
 	// With a full page of messages there are older ones that are not loaded:
 	// a line from that time would stand in the wrong place.
 	const since = rows.length >= MESSAGE_PAGE ? rows[0].message.createdAt : 0;
-	const waiting = events.filter((e) => e.at >= since).sort((a, b) => a.at - b.at);
+	const waiting = events.filter((e) => isKnown(e) && e.at >= since).sort((a, b) => a.at - b.at);
 	const items: TimelineItem[] = [];
 	const isNewDay = (at: number) => items.length === 0 || !sameDay(items[items.length - 1].at, at);
 	const pushEvent = (event: GroupEvent) =>
@@ -73,9 +112,40 @@ export function timeline(rows: ConversationRow[], events: GroupEvent[]): Timelin
 // A `$` is doubled because the translation puts the name in with `replace`, where it is special.
 const isolate = (name: string): string => `\u2068${name.replaceAll('$', '$$$$')}\u2069`;
 
-/** The translation key and its parts for one line. */
-export function eventText(event: GroupEvent, myUid: string): { key: string; params: Record<string, string> } {
+function slowModeText({ from, to }: SlowModeEvent, mine: boolean): string {
+	if (to === 0) return mine ? 'You turned off slow mode' : '{{name}} turned off slow mode';
+	if (from === 0) {
+		return mine
+			? 'You turned on slow mode: one message every {{time}}'
+			: '{{name}} turned on slow mode: one message every {{time}}';
+	}
+
+	return mine
+		? 'You changed slow mode: one message every {{time}}'
+		: '{{name}} changed slow mode: one message every {{time}}';
+}
+
+function questionText({ kind, auto }: QuestionEvent, mine: boolean): string {
+	if (auto) return 'The discussion "{{question}}" ended by its timer';
+	if (kind === 'asked') return mine ? 'You turned a message into a question: "{{question}}"' : '{{name}} turned a message into a question: "{{question}}"';
+	if (kind === 'reopened') return mine ? 'You reopened the discussion "{{question}}"' : '{{name}} reopened the discussion "{{question}}"';
+
+	return mine ? 'You ended the discussion "{{question}}"' : '{{name}} ended the discussion "{{question}}"';
+}
+
+/** The translation key and its parts for one line. `timeWords` says a number of seconds in the reader's language. */
+export function eventText(
+	event: GroupEvent,
+	myUid: string,
+	timeWords: (seconds: number) => string,
+): { key: string; params: Record<string, string> } {
 	const mine = event.byUid === myUid;
+	if (event.kind === 'slowMode') {
+		return { key: slowModeText(event, mine), params: { name: isolate(event.byName), time: timeWords(event.to) } };
+	}
+	if ('questionId' in event) {
+		return { key: questionText(event, mine), params: { name: isolate(event.byName), question: isolate(event.question) } };
+	}
 	const params = { name: isolate(event.byName), from: isolate(event.from), to: isolate(event.to) };
 	if (event.target === 'community') {
 		return {
