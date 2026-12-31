@@ -13,6 +13,7 @@
  *    with `getPushNotification === true` here, looking their tokens up by uid.
  *    Any signed-in user can read this collection, so no token is written to it.
  */
+import { error } from '@sveltejs/kit';
 import { FieldValue } from 'firebase-admin/firestore';
 import {
 	Collections,
@@ -23,14 +24,15 @@ import {
 	type SimpleStatement,
 } from '@freedi/shared-types';
 import { adminDb } from './firebaseAdmin';
-import { getStatement, isInGroupTree } from './conversation';
+import { readableStatement } from './questionAccess';
 import type { SessionUser } from './writeActions';
 
 /** A SessionUser is enough to identify the subscriber on the subscription doc. */
 function toUser(user: SessionUser) {
 	return {
 		uid: user.uid,
-		displayName: user.displayName ?? user.email ?? 'User',
+		displayName: user.displayName ?? 'User',
+		// Freedi's functions send email notices to this address.
 		email: user.email ?? null,
 		photoURL: user.photoURL ?? null,
 	};
@@ -85,6 +87,20 @@ export async function unregisterToken(user: SessionUser, token: string): Promise
 }
 
 /**
+ * Saves a follow. Someone new becomes a `member`; a role that is there already
+ * stays, or following would undo a ban and turn an admin into a plain member.
+ */
+async function saveFollow(subId: string, follow: Record<string, unknown>): Promise<void> {
+	const ref = adminDb.collection(Collections.statementsSubscribe).doc(subId);
+	await adminDb.runTransaction(async (tx) => {
+		const known: Role | undefined = (await tx.get(ref)).data()?.role;
+		const role = !known || known === Role.unsubscribed ? Role.member : known;
+		if (role === Role.banned) throw error(403, 'You cannot follow this question');
+		tx.set(ref, { ...follow, role }, { merge: true });
+	});
+}
+
+/**
  * Follow a question for push: upsert the user's subscription with
  * `getPushNotification: true`, and register the device. Idempotent.
  */
@@ -93,36 +109,28 @@ export async function followQuestion(
 	statementId: string,
 	token: string,
 ): Promise<void> {
-	const statement = await getStatement(statementId);
-	// Following writes `role: member`; on a group that would skip join approval.
-	if (!statement || (await isInGroupTree(statement))) throw new Error('Question not found');
+	// Only for who may read it: following can write a role.
+	const statement = await readableStatement(statementId, user);
 
 	const subId = getStatementSubscriptionId(statementId, toUser(user));
 	if (!subId) throw new Error('Could not derive subscription id');
 
 	await storeToken(user, token);
 
-	await adminDb
-		.collection(Collections.statementsSubscribe)
-		.doc(subId)
-		.set(
-			{
-				statementsSubscribeId: subId,
-				statementId,
-				userId: user.uid,
-				role: Role.member,
-				user: toUser(user),
-				statement: toSimpleStatement(statement),
-				parentId: statement.parentId,
-				topParentId: statement.topParentId || statement.parentId,
-				statementType: statement.statementType,
-				getPushNotification: true,
-				getInAppNotification: true,
-				lastUpdate: Date.now(),
-				createdAt: statement.createdAt ?? Date.now(),
-			},
-			{ merge: true },
-		);
+	await saveFollow(subId, {
+		statementsSubscribeId: subId,
+		statementId,
+		userId: user.uid,
+		user: toUser(user),
+		statement: toSimpleStatement(statement),
+		parentId: statement.parentId,
+		topParentId: statement.topParentId || statement.parentId,
+		statementType: statement.statementType,
+		getPushNotification: true,
+		getInAppNotification: true,
+		lastUpdate: Date.now(),
+		createdAt: statement.createdAt ?? Date.now(),
+	});
 }
 
 /** Stop push for a question. Leaves the subscription doc; just flips the flag. */
@@ -192,9 +200,8 @@ export async function setQuestionFrequency(
 	}
 
 	// Ensure the subscription doc exists with the question snapshot (first follow).
-	const statement = await getStatement(statementId);
-	// Following writes `role: member`; on a group that would skip join approval.
-	if (!statement || (await isInGroupTree(statement))) throw new Error('Question not found');
+	// Only for who may read it: following can write a role.
+	const statement = await readableStatement(statementId, user);
 
 	if (token) await storeToken(user, token);
 
@@ -203,7 +210,6 @@ export async function setQuestionFrequency(
 		statementsSubscribeId: subId,
 		statementId,
 		userId: user.uid,
-		role: Role.member,
 		user: toUser(user),
 		statement: toSimpleStatement(statement),
 		parentId: statement.parentId,
@@ -216,7 +222,7 @@ export async function setQuestionFrequency(
 	};
 	if (wantsPush) update.getPushNotification = true;
 
-	await ref.set(update, { merge: true });
+	await saveFollow(subId, update);
 }
 
 /** Current per-question subscription state for the BranchBell. */

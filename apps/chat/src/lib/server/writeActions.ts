@@ -12,16 +12,20 @@ import {
 	EvidenceStatus,
 	Visibility,
 	SourceApp,
+	Access,
+	Role,
 	createStatementObject,
+	stampAccessScope,
 	getEvaluationRange,
 	getRandomUID,
 } from '@freedi/shared-types';
-import type { Statement, User } from '@freedi/shared-types';
+import type { Statement } from '@freedi/shared-types';
 import { assertAllowedEdge } from '@freedi/evidence';
 import { adminDb } from './firebaseAdmin';
 import { afterReply } from './withoutFunctions';
 import { toNodeKind, resolveKind, composerChoicesFor, type ComposerChoice } from '$lib/chat/node';
-import { getStatement, isInGroupTree } from './conversation';
+import { publicUser } from './people';
+import { memberSubscription, readableStatement } from './questionAccess';
 
 const STATEMENTS = Collections.statements;
 
@@ -30,16 +34,6 @@ export interface SessionUser {
 	displayName: string | null;
 	email: string | null;
 	photoURL: string | null;
-}
-
-function toCreator(user: SessionUser): User {
-	return {
-		uid: user.uid,
-		displayName: user.displayName ?? 'Anonymous',
-		email: user.email,
-		photoURL: user.photoURL,
-		isAnonymous: false,
-	};
 }
 
 export interface CreateRootInput {
@@ -58,6 +52,8 @@ export async function createRootQuestion(
 	// A root's id == its own topParentId; generate it up front.
 	const id = getRandomUID();
 	const visibility = input.visibility ?? Visibility.public;
+	if (!Object.values(Visibility).includes(visibility)) throw error(400, 'Unknown visibility');
+	const isPrivate = visibility === Visibility.private;
 
 	const base = createStatementObject({
 		statement: input.text.trim(),
@@ -66,16 +62,15 @@ export async function createRootQuestion(
 		parentId: 'top',
 		topParentId: id,
 		creatorId: user.uid,
-		creator: toCreator(user),
+		creator: publicUser(user),
 		sourceApp: SourceApp.CHAT,
 	});
 	if (!base) throw error(500, 'Failed to build question');
 
 	const now = Date.now();
-	const memberIds =
-		visibility === Visibility.private ? [...new Set([user.uid, ...(input.memberIds ?? [])])] : undefined;
+	const memberIds = isPrivate ? [...new Set([user.uid, ...(input.memberIds ?? [])])] : undefined;
 
-	const statement: Statement = {
+	const unstamped: Statement = {
 		...base,
 		isRoot: true,
 		visibility,
@@ -83,9 +78,18 @@ export async function createRootQuestion(
 		optionCount: 0,
 		convergenceIndex: 0,
 		lastActivityAt: now,
+		// What the database rules go by: without it anyone could list a private question.
+		...(isPrivate ? { membership: { access: Access.secret } } : {}),
 	};
+	const statement = stampAccessScope(unstamped, null);
 
-	await adminDb.collection(STATEMENTS).doc(id).set(statement);
+	const batch = adminDb.batch();
+	batch.set(adminDb.collection(STATEMENTS).doc(id), statement);
+	if (isPrivate) {
+		const sub = memberSubscription(statement, user, Role.admin);
+		batch.set(adminDb.collection(Collections.statementsSubscribe).doc(sub.statementsSubscribeId), sub);
+	}
+	await batch.commit();
 
 	return statement;
 }
@@ -101,8 +105,7 @@ export async function sendMessage(user: SessionUser, input: SendMessageInput): P
 	const { parentId, kind, text } = input;
 	if (!text?.trim()) throw error(400, 'Empty message');
 
-	const parent = await getStatement(parentId);
-	if (!parent || (await isInGroupTree(parent))) throw error(404, 'Parent not found');
+	const parent = await readableStatement(parentId, user, 'Parent not found');
 
 	// The composer can only offer choices valid for the parent type.
 	if (!composerChoicesFor(parent.statementType).includes(kind)) {
@@ -122,7 +125,7 @@ export async function sendMessage(user: SessionUser, input: SendMessageInput): P
 		topParentId: parent.topParentId || parent.statementId,
 		parentAccessScope: parent.accessScope,
 		creatorId: user.uid,
-		creator: toCreator(user),
+		creator: publicUser(user),
 		sourceApp: SourceApp.CHAT,
 	});
 	if (!base) throw error(500, 'Failed to build statement');
@@ -193,8 +196,7 @@ export async function evaluate(
 ): Promise<void> {
 	if (!isEvaluationInRange(value)) throw error(400, 'Evaluation is out of range');
 
-	const statement = await getStatement(statementId);
-	if (!statement || (await isInGroupTree(statement))) throw error(404, 'Statement not found');
+	const statement = await readableStatement(statementId, user, 'Statement not found');
 	if (statement.statementType !== StatementType.option && statement.statementType !== StatementType.evidence) {
 		throw error(400, 'Only options and evidence are votable');
 	}
@@ -215,7 +217,7 @@ export async function evaluate(
 			evaluatorId: user.uid,
 			updatedAt: now,
 			evaluation: value,
-			evaluator: toCreator(user),
+			evaluator: publicUser(user),
 		});
 	}
 

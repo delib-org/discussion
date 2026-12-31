@@ -11,7 +11,7 @@
  *
  * All routes require an authenticated session.
  */
-import { json, type RequestHandler } from '@sveltejs/kit';
+import { isHttpError, json, type RequestHandler } from '@sveltejs/kit';
 import {
 	registerToken,
 	unregisterToken,
@@ -80,6 +80,8 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 				return json({ error: 'Unknown action' }, { status: 400 });
 		}
 	} catch (e) {
+		if (isHttpError(e)) return json({ error: e.body.message }, { status: e.status });
+
 		return json({ error: e instanceof Error ? e.message : 'Push action failed' }, { status: 500 });
 	}
 };

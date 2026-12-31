@@ -8,7 +8,8 @@
 import { fail, isHttpError, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { Visibility, StatementType } from '@freedi/shared-types';
-import { loadConversation, getMyEvaluations, getStatement } from '$lib/server/conversation';
+import { getMyEvaluations } from '$lib/server/conversation';
+import { loadConversation, readableParent } from '$lib/server/questionAccess';
 import { groupScreenOf } from '$lib/server/groups';
 import { sendMessage, evaluate } from '$lib/server/writeActions';
 import type { ComposerChoice } from '$lib/chat/node';
@@ -30,7 +31,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	let parent: { statementId: string; statement: string } | null = null;
 	if (root.parentId && root.parentId !== 'top') {
 		try {
-			const parentStatement = await getStatement(root.parentId);
+			const parentStatement = await readableParent(root, locals.user);
 			if (parentStatement) {
 				parent = {
 					statementId: parentStatement.statementId,

@@ -50,8 +50,8 @@ describe('kinds', () => {
 });
 
 describe('access', () => {
-	it('an open community is open to registered users; an open group inherits', () => {
-		expect(accessFor(JoinPolicy.open, 'community')).toBe(Access.openForRegistered);
+	it('a community is always closed to outsiders; an open group inherits that', () => {
+		expect(accessFor(JoinPolicy.open, 'community')).toBe(Access.moderated);
 		expect(accessFor(JoinPolicy.open, 'group')).toBeUndefined();
 		expect(accessFor(JoinPolicy.approval, 'group')).toBe(Access.moderated);
 		expect(accessFor(JoinPolicy.approval, 'community')).toBe(Access.moderated);
@@ -61,6 +61,12 @@ describe('access', () => {
 		expect(policyOf({ membership: { access: Access.moderated } })).toBe(JoinPolicy.approval);
 		expect(policyOf({ membership: { access: Access.openForRegistered } })).toBe(JoinPolicy.open);
 		expect(policyOf({})).toBe(JoinPolicy.open);
+		expect(policyOf({ membership: { access: Access.moderated }, chatJoin: JoinPolicy.open })).toBe(JoinPolicy.open);
+	});
+
+	it('never lets people straight into an invite-only group of another app', () => {
+		expect(policyOf({ membership: { access: Access.secret } })).toBe(JoinPolicy.approval);
+		expect(policyOf({ membership: { access: Access.secret }, chatJoin: JoinPolicy.open })).toBe(JoinPolicy.approval);
 	});
 
 	it('join gives member or waiting', () => {
@@ -79,9 +85,19 @@ describe('roles', () => {
 		expect(isAdminRole(Role.member)).toBe(false);
 	});
 
-	it('canRead mirrors the rules', () => {
-		expect(canRead({ accessScope: 'open' }, null, null)).toBe(true);
-		expect(canRead({}, null, null)).toBe(true);
+	it('only members read, also in an open scope', () => {
+		expect(canRead({ accessScope: 'open' }, null, null)).toBe(false);
+		expect(canRead({}, null, null)).toBe(false);
+		expect(canRead({ accessScope: 'open' }, Role.member, null)).toBe(true);
+		expect(canRead({ accessScope: 'open' }, null, Role.member)).toBe(true);
+	});
+
+	it('a ban at the group counts, also when the community governs who reads', () => {
+		expect(canRead({ accessScope: 'c1' }, Role.member, Role.member, Role.banned)).toBe(false);
+		expect(canRead({ accessScope: 'c1' }, Role.member, Role.member, null)).toBe(true);
+	});
+
+	it('canRead in a closed scope mirrors the rules', () => {
 		expect(canRead({ accessScope: 'g1' }, null, null)).toBe(false);
 		expect(canRead({ accessScope: 'g1' }, Role.waiting, null)).toBe(false);
 		expect(canRead({ accessScope: 'g1' }, Role.member, null)).toBe(true);
